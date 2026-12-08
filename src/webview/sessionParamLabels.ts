@@ -103,6 +103,13 @@ const _QWEN4EXP_THINKING_DESC: Record<string, string> = {
   xhigh: "Thinking: High. Qwen3.8-Flash-Next's own default — careful reasoning that validates assumptions and weighs alternatives, at the cost of speed.",
 };
 
+const _QWEN4_THINKING_DESC: Record<string, string> = {
+  off: 'Thinking: Off. No reasoning at all — the model answers straight away. Fastest, but Qwen warns it can cost more retries on multi-step agent work.',
+  low: 'Thinking: Low. Minimal thinking for fast responses — for simple, scoped tasks.',
+  high: "Thinking: High. Qwen4's own default — careful reasoning for common tasks.",
+  xhigh: 'Thinking: Extra high. The deepest reasoning Qwen4 offers — for complex tasks where quality matters most, at the cost of speed.',
+};
+
 const _MUSE_GLIMMER_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. The lightest reasoning Muse Glimmer offers — fastest replies, for simple, scoped tasks.',
   medium: 'Thinking: Medium. A moderate reasoning strength — balances speed and depth for everyday tasks.',
@@ -213,6 +220,7 @@ const _THINKING_DESC: Record<ThinkingFamily, Record<string, string>> = {
   qwen_reasoning_budget: _QWEN_THINKING_DESC,
   gpt_oss_reasoning_effort: _GPT_OSS_THINKING_DESC,
   qwen4exp_reasoning_effort: _QWEN4EXP_THINKING_DESC,
+  qwen4_reasoning_effort: _QWEN4_THINKING_DESC,
   muse_glimmer_reasoning_strength: _MUSE_GLIMMER_THINKING_DESC,
   anthropic_effort: _ANTHROPIC_THINKING_DESC,
   openai_reasoning_effort: _OPENAI_THINKING_DESC,
@@ -261,6 +269,7 @@ export function tierName(family: ThinkingFamily, tier: string): string {
  *  in different families (DeepSeek's `max` reads "High"), and the glyph has to
  *  agree with the name printed beside it. */
 export const THINKING_GLYPH: Record<string, string> = {
+  Off: '💤',
   Minimal: '🪶',
   Low: '🕯️',
   Medium: '💡',
