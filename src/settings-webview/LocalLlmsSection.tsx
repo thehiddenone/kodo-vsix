@@ -202,8 +202,7 @@ export function LocalLlmsSection({
           checked={uiSettings.showAllLocalLlmQuants}
           onChange={(e) => vscode.postMessage({
             type: 'set_ui_settings',
-            ...uiSettings,
-            showAllLocalLlmQuants: (e.target as HTMLInputElement).checked,
+            patch: { showAllLocalLlmQuants: (e.target as HTMLInputElement).checked },
           })}
         />
         Show all LLM quants including those that will not run on this system due to insufficient RAM/VRAM

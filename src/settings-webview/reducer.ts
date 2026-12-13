@@ -28,7 +28,7 @@ export const initial: KodoSettingsState = {
   harborOptions: null,
   uiSettings: {
     showTimestamps: false, timezone: 'system', clockFormat: 'ymd_24h', enterSubmits: true, autoScroll: 'auto',
-    showAllLocalLlmQuants: false,
+    showAllLocalLlmQuants: false, sessionsInTabs: true,
   },
   hfTokens: [],
   cloudRegistry: {},

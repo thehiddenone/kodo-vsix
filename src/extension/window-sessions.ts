@@ -12,7 +12,7 @@ import * as cloudCredentials from '../cloud-credentials';
 import { kodoDiagnostics } from '../diagnostics';
 import { makeRequest } from '../envelope';
 import { reconcileSessionAction, reconcileTabAction, reloadWipesSerializerState } from '../reconcile-policy';
-import { supportsSecondarySideBar } from '../secondary-side-bar';
+import { dockEnabled } from '../secondary-side-bar';
 import type { SessionDeps, SessionLaunch } from '../session/types';
 import { SessionController } from '../session/controller';
 import { PanelSessionHost } from '../session/session-host';
@@ -25,7 +25,7 @@ import { currentSamplingContext } from './sampling-context';
 import { addFolderToWorkspace, confirmWorkspaceFolder } from './workspace-attach';
 import { reconnectSessionWorkspace } from './session-resume';
 import { sendControl, sendControlAwait } from './control-send';
-import { buildFolderMap, codeWorkspaceFile, readUiSettings } from './settings-io';
+import { buildFolderMap, codeWorkspaceFile, readUiSettings, readUiSettingsIfReadable } from './settings-io';
 import { state } from './state';
 import { currentThinkingContext, currentThinkingFamilies } from './thinking-context';
 import { onSessionActivated } from './session-llm-sync';
@@ -168,23 +168,91 @@ export function newSession(launch?: SessionLaunch): SessionController {
   return controller;
 }
 
-/** Whether this window shows sessions in the docked view (VS Code 1.106+,
- *  `supportsSecondarySideBar`) — and so starts the user's new sessions there. */
-function dockAvailable(): boolean {
-  return state.sessionDock !== null && supportsSecondarySideBar(vscode.version);
+/**
+ * Whether this window shows sessions in the docked view right now: the user
+ * cleared "Open Kōdo sessions in editor tabs instead of the Secondary Side
+ * Bar" (`UiSettings.sessionsInTabs`, on by default) and this VS Code has a
+ * Secondary Side Bar (1.106+) — see `dockEnabled`. Read fresh from
+ * `ui-settings.json` on every call: the option is machine-wide, and another
+ * window may have changed it.
+ */
+export function dockEnabledHere(): boolean {
+  return dockEnabledFromFile() ?? appliedDockEnabled ?? false;
+}
+
+/** `dockEnabledHere` as the file says right now, or `null` when
+ *  `ui-settings.json` exists but cannot be read or parsed (see
+ *  `readUiSettingsIfReadable`) — then `dockEnabledHere` keeps the placement
+ *  last applied, and `applySessionPlacement` skips its run. */
+function dockEnabledFromFile(): boolean | null {
+  if (state.sessionDock === null) {
+    return false;
+  }
+  const settings = readUiSettingsIfReadable();
+  return settings === null ? null : dockEnabled(vscode.version, settings.sessionsInTabs);
+}
+
+/** The value `applySessionPlacement` last put into `kodo.dockEnabled`. */
+let appliedDockEnabled: boolean | null = null;
+/** Serializes `applySessionPlacement` runs, so a quick off → on → off of the
+ *  option can never leave the context key out of step with the file. */
+let placementQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Bring this window in line with the "Where sessions open" option — at
+ * activation, after the user changes it in Kōdo Settings, on every control
+ * `hello.ack`, and when the window takes focus (another window may have
+ * changed it). With docked sessions off: hand the docked session, if any,
+ * off into an editor tab (without releasing it, so this works mid-turn)
+ * BEFORE the context key hides the view, then open a remembered docked
+ * session that is not open anywhere in a tab (`adoptRememberedIntoTab`; needs
+ * the control connection). With them on: show the view again and let it load
+ * a session as it does when VS Code first resolves it.
+ */
+export function applySessionPlacement(): Promise<void> {
+  placementQueue = placementQueue.then(applySessionPlacementNow).catch((err: unknown) => {
+    kodoDiagnostics().appendLine(`[kodo] applying where sessions open: ${String(err)}`);
+  });
+  return placementQueue;
+}
+
+async function applySessionPlacementNow(): Promise<void> {
+  const dock = state.sessionDock;
+  const enabled = dockEnabledFromFile();
+  if (enabled === null) {
+    // One unreadable read (e.g. another window mid-rewrite) must not count as
+    // "sessions in tabs": that would move the docked session out and forget
+    // it. Keep the current placement; the next focus or hello.ack retries.
+    kodoDiagnostics().appendLine('[kodo] ui-settings.json unreadable; keeping where sessions open as is');
+    return;
+  }
+  if (!enabled) {
+    await dock?.evacuateToTab();
+  }
+  if (enabled !== appliedDockEnabled) {
+    appliedDockEnabled = enabled;
+    await vscode.commands.executeCommand('setContext', 'kodo.dockEnabled', enabled);
+    if (enabled) {
+      dock?.resume();
+    }
+  }
+  if (!enabled && state.controlConnected) {
+    await dock?.adoptRememberedIntoTab();
+  }
 }
 
 /**
  * Start a blank session the user asked for (the sidebar's New Session, the
  * `kodo.newSession` command, "New session" in the history picker, Create
- * Project with no session to run in): in the docked view where this VS Code
- * has one, releasing the session docked there into history, as the dock's own
- * New Session does — the user can move the new one out with Move to Editor
- * Tab. Elsewhere, in a new tab. Agent runs, benchmarks and the Agent Builder
- * hand-off still open tabs (`newSession`), by the user's choice.
+ * Project with no session to run in). In a new tab by default. With docked
+ * sessions turned on (`dockEnabledHere`): in the docked view, releasing the
+ * session docked there into history, as the dock's own New Session does —
+ * the user can move the new one out with Move to Editor Tab. Agent runs,
+ * benchmarks and the Agent Builder hand-off always open tabs (`newSession`),
+ * by the user's choice.
  */
 export function startBlankSession(): void {
-  if (dockAvailable()) {
+  if (dockEnabledHere()) {
     state.sessionDock!.openSession('');
   } else {
     newSession();
@@ -192,13 +260,13 @@ export function startBlankSession(): void {
 }
 
 /** Reveal the most recent open session tab. With none open, reveal the docked
- *  view where there is one — keeping the session it shows, or starting one if
- *  it has none — and otherwise start a new session in a tab. */
+ *  view where docked sessions are on — keeping the session it shows, or
+ *  starting one if it has none — and otherwise start a new session in a tab. */
 export function openPanel(): void {
   const last = tabSessions().pop();
   if (last) {
     last.reveal();
-  } else if (dockAvailable()) {
+  } else if (dockEnabledHere()) {
     state.sessionDock!.show();
   } else {
     newSession();

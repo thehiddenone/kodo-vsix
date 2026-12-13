@@ -5,6 +5,7 @@ import type {
   HousekeeperLlmSettings,
   StuckDetectionSettings,
   UiSettings,
+  UiSettingsPatch,
 } from './types';
 import { vscode } from './vscode';
 
@@ -51,8 +52,31 @@ const STUCK_ACTIVE_OPTIONS: [StuckDetectionSettings['active'], string][] = [
   ['local_and_cloud', 'Both local LLMs and cloud LLMs'],
 ];
 
+function SessionPlacementSection({ uiSettings }: { uiSettings: UiSettings }) {
+  return (
+    <div>
+      <div className="section-subheading">Where sessions open</div>
+      <p className="intro-text">
+        When this is cleared, new sessions open in the Kōdo view in VS Code's Secondary Side Bar (VS Code 1.106 or
+        later).
+      </p>
+      <label className="checkbox-row">
+        <input
+          type="checkbox"
+          checked={uiSettings.sessionsInTabs}
+          onChange={(e) => vscode.postMessage({
+            type: 'set_ui_settings',
+            patch: { sessionsInTabs: (e.target as HTMLInputElement).checked },
+          })}
+        />
+        Open Kōdo sessions in editor tabs instead of the Secondary Side Bar
+      </label>
+    </div>
+  );
+}
+
 function PromptSubmitSection({ uiSettings }: { uiSettings: UiSettings }) {
-  const post = (next: UiSettings) => vscode.postMessage({ type: 'set_ui_settings', ...next });
+  const post = (patch: UiSettingsPatch) => vscode.postMessage({ type: 'set_ui_settings', patch });
   return (
     <div>
       <div className="section-subheading">How to submit a prompt</div>
@@ -65,7 +89,7 @@ function PromptSubmitSection({ uiSettings }: { uiSettings: UiSettings }) {
             type="radio"
             name="enter-submits"
             checked={!uiSettings.enterSubmits}
-            onChange={(e) => (e.target as HTMLInputElement).checked && post({ ...uiSettings, enterSubmits: false })}
+            onChange={(e) => (e.target as HTMLInputElement).checked && post({ enterSubmits: false })}
           />
           Enter adds a new line, Shift+Enter sends the prompt
         </label>
@@ -74,7 +98,7 @@ function PromptSubmitSection({ uiSettings }: { uiSettings: UiSettings }) {
             type="radio"
             name="enter-submits"
             checked={uiSettings.enterSubmits}
-            onChange={(e) => (e.target as HTMLInputElement).checked && post({ ...uiSettings, enterSubmits: true })}
+            onChange={(e) => (e.target as HTMLInputElement).checked && post({ enterSubmits: true })}
           />
           Shift+Enter adds a new line, Enter sends the prompt
         </label>
@@ -84,7 +108,7 @@ function PromptSubmitSection({ uiSettings }: { uiSettings: UiSettings }) {
 }
 
 function ShowTimestampsSection({ uiSettings }: { uiSettings: UiSettings }) {
-  const post = (next: UiSettings) => vscode.postMessage({ type: 'set_ui_settings', ...next });
+  const post = (patch: UiSettingsPatch) => vscode.postMessage({ type: 'set_ui_settings', patch });
   const disabled = !uiSettings.showTimestamps;
   return (
     <div>
@@ -96,7 +120,7 @@ function ShowTimestampsSection({ uiSettings }: { uiSettings: UiSettings }) {
         <input
           type="checkbox"
           checked={uiSettings.showTimestamps}
-          onChange={(e) => post({ ...uiSettings, showTimestamps: (e.target as HTMLInputElement).checked })}
+          onChange={(e) => post({ showTimestamps: (e.target as HTMLInputElement).checked })}
         />
         Show timestamps
       </label>
@@ -105,21 +129,21 @@ function ShowTimestampsSection({ uiSettings }: { uiSettings: UiSettings }) {
         options={TIMEZONE_OPTIONS}
         value={uiSettings.timezone}
         disabled={disabled}
-        onChange={(value) => post({ ...uiSettings, timezone: value })}
+        onChange={(value) => post({ timezone: value })}
       />
       <SelectRow
         labelText="Format"
         options={CLOCK_FORMAT_OPTIONS}
         value={uiSettings.clockFormat}
         disabled={disabled}
-        onChange={(value) => post({ ...uiSettings, clockFormat: value })}
+        onChange={(value) => post({ clockFormat: value })}
       />
     </div>
   );
 }
 
 function AutoScrollSection({ uiSettings }: { uiSettings: UiSettings }) {
-  const post = (next: UiSettings) => vscode.postMessage({ type: 'set_ui_settings', ...next });
+  const post = (patch: UiSettingsPatch) => vscode.postMessage({ type: 'set_ui_settings', patch });
   return (
     <div>
       <div className="section-subheading">Auto-scroll</div>
@@ -136,7 +160,7 @@ function AutoScrollSection({ uiSettings }: { uiSettings: UiSettings }) {
               type="radio"
               name="auto-scroll"
               checked={uiSettings.autoScroll === value}
-              onChange={(e) => (e.target as HTMLInputElement).checked && post({ ...uiSettings, autoScroll: value })}
+              onChange={(e) => (e.target as HTMLInputElement).checked && post({ autoScroll: value })}
             />
             {label}
           </label>
@@ -329,6 +353,8 @@ export function GeneralSection({
   return (
     <div>
       <h2>General</h2>
+      <hr className="section-divider" />
+      <SessionPlacementSection uiSettings={uiSettings} />
       <hr className="section-divider" />
       <PromptSubmitSection uiSettings={uiSettings} />
       <hr className="section-divider" />

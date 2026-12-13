@@ -11,8 +11,10 @@
  *   2. "Start new Kōdo session" / "Open Kōdo Panel": create a session tab. Each
  *      tab connects independently and is routed by its own session_id.
  *   2b. The Secondary Side Bar's docked session view (`kodo.sessionView`,
- *      VS Code 1.106+) shows one more session, outside the editor area — see
- *      `src/extension/session-dock.ts`.
+ *      VS Code 1.106+) shows one more session, outside the editor area, once
+ *      the user clears Kōdo Settings › General › "Open Kōdo sessions in editor
+ *      tabs instead of the Secondary Side Bar" (on by default) — see
+ *      `src/extension/session-dock.ts` and `applySessionPlacement`.
  *   3. Sticky tabs: a registerWebviewPanelSerializer restores open tabs on
  *      window reload / workspace reopen and resumes each from disk. Closed tabs
  *      are not restored (they are released and free for any window).
@@ -36,7 +38,6 @@ import { makeRequest } from './envelope';
 import type { Envelope } from './envelope';
 import { FileReviewContentProvider, KODO_REVIEW_SCHEME } from './file-review-provider';
 import { startLocalDownloadPolling } from './local-model-downloads';
-import { supportsSecondarySideBar } from './secondary-side-bar';
 import { SidebarProvider } from './sidebar-provider';
 import { DEFAULT_PORT, ServerLauncher, readServerDiscovery } from './server-launcher';
 import { WsClient } from './ws-client';
@@ -71,7 +72,14 @@ import { pickSession } from './extension/session-resume';
 import { SESSION_VIEW_ID, SessionDock } from './extension/session-dock';
 import { onWindowFocused } from './extension/session-llm-sync';
 import { state } from './extension/state';
-import { adoptPanel, consumeSerializerDead, openPanel, startBlankSession } from './extension/window-sessions';
+import {
+  adoptPanel,
+  applySessionPlacement,
+  consumeSerializerDead,
+  dockEnabledHere,
+  openPanel,
+  startBlankSession,
+} from './extension/window-sessions';
 import { stableWindowId } from './extension/window-id';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -87,11 +95,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   state.windowId = stableWindowId(context);
   consumeSerializerDead();
-
-  // Hides the docked session view where the Secondary Side Bar cannot host it
-  // (see `supportsSecondarySideBar`). Negative on purpose, as the Codex and
-  // Claude Code extensions do it: unset — before activation — means "show".
-  void vscode.commands.executeCommand('setContext', 'kodo.dockUnsupported', !supportsSecondarySideBar(vscode.version));
 
   // Completion and inline errors for hand-edited user agent JSON files: map
   // the schemas the server writes to ~/.kodo/etc/agent_schemas/ onto
@@ -274,9 +277,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // The sidebar's LLM selection is machine-wide, so another window may have
     // moved it: put this window's front session back into it on focus
     // (kodo/doc/SESSION_LLM_BINDING.md §5).
+    // The "Where sessions open" option is machine-wide too: apply a change
+    // made in another window (applySessionPlacement).
     vscode.window.onDidChangeWindowState((e) => {
       if (e.focused) {
         onWindowFocused();
+        void applySessionPlacement();
       }
     }),
     vscode.window.registerWebviewViewProvider('kodo.view', state.sidebarProvider, {
@@ -305,12 +311,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('kodo.useCloudLLMs', () => setMode('cloud')),
     vscode.commands.registerCommand('kodo.useLocalLLM', () => setMode('local')),
     vscode.commands.registerCommand('kodo.pickSession', () => pickSession()),
-    // The docked view's title-bar buttons (session-dock.ts).
-    vscode.commands.registerCommand('kodo.dock.newSession', () => state.sessionDock?.openSession('')),
-    vscode.commands.registerCommand('kodo.dock.pickSession', () => pickSession('dock')),
+    // The docked view's title-bar buttons (session-dock.ts). Hidden with the
+    // view while docked sessions are off; a keybinding still reaching them
+    // then opens tabs.
+    vscode.commands.registerCommand('kodo.dock.newSession', () => startBlankSession()),
+    vscode.commands.registerCommand('kodo.dock.pickSession', () => pickSession(dockEnabledHere() ? 'dock' : 'tab')),
     vscode.commands.registerCommand('kodo.dock.moveToTab', () => state.sessionDock?.moveToTab()),
     vscode.commands.registerCommand('kodo.showDiagnostics', () => showKodoDiagnostics()),
   );
+
+  // Sets `kodo.dockEnabled`, which shows the docked session view and its
+  // commands only while the user wants docked sessions and this VS Code can
+  // host them (`dockEnabled`). Positive on purpose: unset — before activation
+  // (onStartupFinished) — means "hidden", so VS Code never resolves the view,
+  // which loads a session, before this decides. A docked session remembered
+  // while the option is on opens in a tab after the control `hello.ack`.
+  void applySessionPlacement();
 
   // Edit Control review gate (WS_PROTOCOL.md §6.5b) — the read-only content
   // provider backing every session's companion tab, plus the window-wide

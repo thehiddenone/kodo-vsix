@@ -440,7 +440,22 @@ export interface UiSettings {
    *  run (`false`, the default). Never hides an already-installed entry.
    *  Backs `LocalLlmsSection.tsx`'s checkbox. */
   showAllLocalLlmQuants: boolean;
+  /** Whether sessions open in editor tabs instead of the docked view in
+   *  VS Code's Secondary Side Bar (`true`, the default). Backs
+   *  `GeneralSection.tsx`'s "Where sessions open" checkbox. */
+  sessionsInTabs: boolean;
 }
+
+/** The keys of `UiSettings` the Kōdo Settings panel edits, as the panel-only
+ *  `set_ui_settings` message carries them: only the key(s) the user just
+ *  changed, so the host merges them onto the file's current contents. A
+ *  full copy of the panel's (possibly stale) `uiSettings` would write back
+ *  every other key as the panel last saw it — undoing a change made since
+ *  in another window, which for `sessionsInTabs` moves sessions. */
+export type UiSettingsPatch = Partial<Pick<
+  UiSettings,
+  'showTimestamps' | 'timezone' | 'clockFormat' | 'enterSubmits' | 'autoScroll' | 'showAllLocalLlmQuants' | 'sessionsInTabs'
+>>;
 
 export interface HfTokenEntry {
   uuid: string;
@@ -797,7 +812,7 @@ export type OutboundMessage =
   | ({ type: 'set_stuck_detection' } & StuckDetectionSettings)
   | { type: 'set_housekeeper_llm'; id: string }
   | { type: 'set_default_agent'; name: string }
-  | ({ type: 'set_ui_settings' } & UiSettings)
+  | { type: 'set_ui_settings'; patch: UiSettingsPatch }
   | { type: 'install_llamacpp' }
   | { type: 'uninstall_llamacpp' }
   | { type: 'update_llamacpp' }

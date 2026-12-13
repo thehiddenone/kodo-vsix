@@ -7,6 +7,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { routePlacement } from '../secondary-side-bar';
 import type { SessionPlacement } from '../session/session-host';
 import type { ResumeTarget, RememberedWorkspace } from '../workspace-resume-policy';
 import {
@@ -20,7 +21,7 @@ import { resolveFutureWindowKeyForCodeWorkspace } from './create-project';
 import { buildFolderMap } from './settings-io';
 import { state } from './state';
 import { armWindowIdContinuity } from './window-id';
-import { armSerializerDead, findBySessionId, openExistingSession, startBlankSession } from './window-sessions';
+import { armSerializerDead, dockEnabledHere, findBySessionId, openExistingSession, startBlankSession } from './window-sessions';
 
 interface SessionPickItem extends vscode.QuickPickItem {
   sessionId?: string;
@@ -80,10 +81,13 @@ function formatTimestamp(iso: string): string {
 /**
  * Open a session in *placement* — an editor tab, or the docked view in the
  * Secondary Side Bar (session-dock.ts), which moves a session open in a tab
- * here into the dock.
+ * here into the dock. A dock placement opens a tab instead while docked
+ * sessions are off (`routePlacement`): every path into here — the dock's
+ * picker, its reconnect-workspace reload, a resume armed before the user
+ * changed the option — then lands in a tab.
  */
 function openIn(placement: SessionPlacement, sessionId: string): void {
-  if (placement === 'dock' && state.sessionDock) {
+  if (routePlacement(placement, dockEnabledHere()) === 'dock' && state.sessionDock) {
     state.sessionDock.openSession(sessionId);
   } else {
     openExistingSession(sessionId);

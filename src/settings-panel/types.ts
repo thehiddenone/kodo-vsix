@@ -476,7 +476,26 @@ export interface UiSettings {
    *  section's "Show all LLM quants including those that will not run on
    *  this system due to insufficient RAM/VRAM" checkbox. */
   showAllLocalLlmQuants: boolean;
+  /** Whether every session opens in an editor tab and the docked
+   *  `kodo.sessionView` in the Secondary Side Bar stays hidden and unused
+   *  (`true`, the default — how sessions opened before 2026-10-31), or
+   *  user-started sessions open in the dock where VS Code has one (`false`).
+   *  Turning it on hands a docked session off into a tab. Read by
+   *  `dockEnabledHere`/`applySessionPlacement` (`extension/window-sessions.ts`);
+   *  backs the "General" section's "Where sessions open" checkbox. */
+  sessionsInTabs: boolean;
 }
+
+/** The keys of `UiSettings` the Kōdo Settings panel edits, as the panel-only
+ *  `set_ui_settings` message carries them: only the key(s) the user just
+ *  changed, so the host merges them onto the file's current contents. A
+ *  full copy of the panel's (possibly stale) `uiSettings` would write back
+ *  every other key as the panel last saw it — undoing a change made since
+ *  in another window, which for `sessionsInTabs` moves sessions. */
+export type UiSettingsPatch = Partial<Pick<
+  UiSettings,
+  'showTimestamps' | 'timezone' | 'clockFormat' | 'enterSubmits' | 'autoScroll' | 'showAllLocalLlmQuants' | 'sessionsInTabs'
+>>;
 
 /** Payloads shared with the (former, now-merged-in) Local Inference Settings
  * panel — kodo/doc/LLM_REGISTRY.md §4. */
@@ -624,7 +643,7 @@ export type KodoSettingsMessage =
   | ({ type: 'set_stuck_detection' } & StuckDetectionSettings)
   | { type: 'set_housekeeper_llm'; id: string }
   | { type: 'set_default_agent'; name: string }
-  | ({ type: 'set_ui_settings' } & UiSettings)
+  | { type: 'set_ui_settings'; patch: UiSettingsPatch }
   | { type: 'install_llamacpp' }
   | { type: 'uninstall_llamacpp' }
   | { type: 'update_llamacpp' }

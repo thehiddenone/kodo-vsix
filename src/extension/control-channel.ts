@@ -28,7 +28,7 @@ import {
   parseSamplingSpecs,
 } from './sampling-context';
 import { broadcastThinkingContext, parseThinkingFamilies } from './thinking-context';
-import { reconcileOpenSessions } from './window-sessions';
+import { applySessionPlacement, reconcileOpenSessions } from './window-sessions';
 
 export async function handleControlEnvelope(env: Envelope): Promise<void> {
   if (env.kind === 'response' && env.correlation_id) {
@@ -132,6 +132,10 @@ export async function handleControlEnvelope(env: Envelope): Promise<void> {
     // sessions that the panel serializer could not restore (see
     // window-sessions.ts's open-session-memory block).
     void reconcileOpenSessions();
+    // With docked sessions off (the default), a session this window last
+    // docked — before a reload, or before the "Where sessions open" option
+    // existed — is not in the open-tab list above: open it in a tab now.
+    void applySessionPlacement();
     // Resume a `pickSession()`/reconnect-workspace flow that reloaded this
     // window into a session's remembered workspace — see
     // `resumeSessionIntoWorkspace`/`reconnectSessionWorkspace` in

@@ -10,6 +10,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { makeRequest } from '../envelope';
 import type { UiSettings } from '../settings-panel/types';
+import { DEFAULT_UI_SETTINGS, parseUiSettings } from '../ui-settings-parse';
 import { sendControl } from './control-send';
 import { showTransientNotification } from './server-lifecycle';
 import { DEFAULT_BEDROCK_REGION, DEFAULT_CLOUD_VENDOR, DEFAULT_LOCAL_MODEL, state } from './state';
@@ -41,22 +42,9 @@ export function writeSettings(patch: Record<string, unknown>): void {
   fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), 'utf8');
 }
 
-const DEFAULT_UI_SETTINGS: UiSettings = {
-  showTimestamps: false,
-  timezone: 'system',
-  clockFormat: 'ymd_24h',
-  enterSubmits: true,
-  autoScroll: 'auto',
-  pinnedLocalModels: [],
-  pinnedCloudVendors: [],
-  dismissedLocalLaunchWarnings: [],
-  lastAttachDir: '',
-  showAllLocalLlmQuants: false,
-};
-
 /**
- * `~/.kodo/etc/ui-settings.json` — kodo-vsix's own "Show Timestamps" flags
- * (Kōdo Settings' "General" section). Deliberately a **separate file** from
+ * `~/.kodo/etc/ui-settings.json` — kodo-vsix's own display preferences (Kōdo
+ * Settings' "General" section: where sessions open, Show Timestamps, …). Deliberately a **separate file** from
  * `settings.json`: that one mirrors state the kodo server also reads/writes
  * (mode, active models, …); this one is pure client-side display preference
  * the server never sees, so it gets its own file rather than sharing that
@@ -67,36 +55,31 @@ function uiSettingsPath(): string {
 }
 
 /** Read `ui-settings.json`, filling in defaults for a missing file or any
- *  malformed/missing field (never throws). */
+ *  malformed/missing field (`parseUiSettings`; never throws). */
 export function readUiSettings(): UiSettings {
-  let raw: Record<string, unknown> = {};
+  return readUiSettingsIfReadable() ?? DEFAULT_UI_SETTINGS;
+}
+
+/**
+ * Like `readUiSettings`, but `null` when the file exists and cannot be read
+ * or parsed — an I/O error, malformed JSON, or another window caught between
+ * `writeUiSettings`' truncate and write (an empty file). A missing file still
+ * reads as the defaults. For callers that must not act on a transient misread
+ * as if the user had chosen the defaults (`applySessionPlacement`: reading
+ * `sessionsInTabs: true` by mistake would move the docked session out).
+ */
+export function readUiSettingsIfReadable(): UiSettings | null {
+  let text: string;
   try {
-    raw = JSON.parse(fs.readFileSync(uiSettingsPath(), 'utf8')) as Record<string, unknown>;
-  } catch {
-    return DEFAULT_UI_SETTINGS;
+    text = fs.readFileSync(uiSettingsPath(), 'utf8');
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? DEFAULT_UI_SETTINGS : null;
   }
-  return {
-    showTimestamps: typeof raw.showTimestamps === 'boolean' ? raw.showTimestamps : DEFAULT_UI_SETTINGS.showTimestamps,
-    timezone: typeof raw.timezone === 'string' && raw.timezone ? raw.timezone : DEFAULT_UI_SETTINGS.timezone,
-    clockFormat: typeof raw.clockFormat === 'string' && raw.clockFormat ? raw.clockFormat : DEFAULT_UI_SETTINGS.clockFormat,
-    enterSubmits: typeof raw.enterSubmits === 'boolean' ? raw.enterSubmits : DEFAULT_UI_SETTINGS.enterSubmits,
-    autoScroll: raw.autoScroll === 'off' || raw.autoScroll === 'auto' || raw.autoScroll === 'always'
-      ? raw.autoScroll
-      : DEFAULT_UI_SETTINGS.autoScroll,
-    pinnedLocalModels: Array.isArray(raw.pinnedLocalModels)
-      ? raw.pinnedLocalModels.filter((n): n is string => typeof n === 'string')
-      : DEFAULT_UI_SETTINGS.pinnedLocalModels,
-    pinnedCloudVendors: Array.isArray(raw.pinnedCloudVendors)
-      ? raw.pinnedCloudVendors.filter((n): n is string => typeof n === 'string')
-      : DEFAULT_UI_SETTINGS.pinnedCloudVendors,
-    dismissedLocalLaunchWarnings: Array.isArray(raw.dismissedLocalLaunchWarnings)
-      ? raw.dismissedLocalLaunchWarnings.filter((n): n is string => typeof n === 'string')
-      : DEFAULT_UI_SETTINGS.dismissedLocalLaunchWarnings,
-    lastAttachDir: typeof raw.lastAttachDir === 'string' ? raw.lastAttachDir : DEFAULT_UI_SETTINGS.lastAttachDir,
-    showAllLocalLlmQuants: typeof raw.showAllLocalLlmQuants === 'boolean'
-      ? raw.showAllLocalLlmQuants
-      : DEFAULT_UI_SETTINGS.showAllLocalLlmQuants,
-  };
+  try {
+    return parseUiSettings(JSON.parse(text));
+  } catch {
+    return null;
+  }
 }
 
 /** Overwrite `ui-settings.json` with `settings` (the whole object — unlike

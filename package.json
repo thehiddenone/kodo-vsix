@@ -52,7 +52,7 @@
           "name": "Kōdo",
           "type": "webview",
           "icon": "images/kodo16px.png",
-          "when": "!kodo.dockUnsupported"
+          "when": "kodo.dockEnabled"
         }
       ]
     },
@@ -155,15 +155,15 @@
       "commandPalette": [
         {
           "command": "kodo.dock.newSession",
-          "when": "!kodo.dockUnsupported"
+          "when": "kodo.dockEnabled"
         },
         {
           "command": "kodo.dock.pickSession",
-          "when": "!kodo.dockUnsupported"
+          "when": "kodo.dockEnabled"
         },
         {
           "command": "kodo.dock.moveToTab",
-          "when": "!kodo.dockUnsupported"
+          "when": "kodo.dockEnabled"
         }
       ]
     }

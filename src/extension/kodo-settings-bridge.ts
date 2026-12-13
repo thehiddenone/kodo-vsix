@@ -17,6 +17,7 @@ import type {
   SessionListEntry,
   SkillsState,
 } from '../settings-panel/types';
+import { applyUiSettingsPatch } from '../ui-settings-parse';
 import {
   cloudAiStateForPanel,
   pruneMissingCloudKeys,
@@ -59,7 +60,7 @@ import { state } from './state';
 import { fetchStuckDetection, parseStuckDetection } from './stuck-detection';
 import { fetchDefaultAgent, parseDefaultAgent } from './default-agent';
 import { fetchHousekeeperLlm } from './housekeeper-llm';
-import { findBySessionId, newSession, openExistingSession } from './window-sessions';
+import { applySessionPlacement, findBySessionId, newSession, openExistingSession } from './window-sessions';
 
 /** The built-in non-interactive agent behind "Add local LLM (GGUF) from
  *  huggingface.com" (kodo/src/kodo/agents/kodo_model_importer.json). It is
@@ -944,22 +945,19 @@ async function onKodoSettingsMessage(msg: KodoSettingsMessage): Promise<void> {
     // Local file, no server round trip — write, reflect in the panel, and
     // push to every open session tab immediately (mirrors
     // broadcastThinkingContext; unlike that one, this fires from a user
-    // action rather than a state change elsewhere). Merged onto the current
-    // settings (not a bare object) since writeUiSettings overwrites the whole
-    // file and this message only carries the "General" section's own fields —
-    // a bare overwrite here would silently drop the sidebar's pinned-card
-    // lists (`pinnedLocalModels`/`pinnedCloudVendors`) on every toggle.
-    const uiSettings = writeUiSettings({
-      ...readUiSettings(),
-      showTimestamps: msg.showTimestamps,
-      timezone: msg.timezone,
-      clockFormat: msg.clockFormat,
-      enterSubmits: msg.enterSubmits,
-      autoScroll: msg.autoScroll,
-      showAllLocalLlmQuants: msg.showAllLocalLlmQuants,
-    });
+    // action rather than a state change elsewhere). The message carries only
+    // the key(s) the user changed, merged onto the file's current contents:
+    // writeUiSettings overwrites the whole file, and a full copy of this
+    // panel's uiSettings could be stale (another window may have changed the
+    // file since the panel opened) — writing it back would undo that change,
+    // and for sessionsInTabs move sessions. Keys outside the panel's own
+    // (the sidebar pins, …) are never taken from the message.
+    const uiSettings = writeUiSettings(applyUiSettingsPatch(readUiSettings(), msg.patch));
     KodoSettingsPanel.instance?.update({ uiSettings });
     broadcastUiSettings(uiSettings);
+    // "Where sessions open": hand a docked session off into a tab and hide
+    // the docked view, or bring the view back — no reload needed.
+    void applySessionPlacement();
     return;
   }
   if (msg.type === 'install_llamacpp') {
