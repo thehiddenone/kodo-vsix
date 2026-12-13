@@ -110,6 +110,13 @@ const _QWEN4_THINKING_DESC: Record<string, string> = {
   xhigh: 'Thinking: Extra high. The deepest reasoning Qwen4 offers — for complex tasks where quality matters most, at the cost of speed.',
 };
 
+const _INKLING_THINKING_DESC: Record<string, string> = {
+  low: 'Thinking: Low. The lightest reasoning Inkling 2 Mini offers — fastest replies, for simple, scoped tasks. It still reasons, just briefly.',
+  medium: 'Thinking: Medium. A moderate reasoning effort — balances speed and depth for everyday tasks.',
+  high: "Thinking: High. Inkling 2 Mini's own default — careful reasoning for demanding problems.",
+  max: 'Thinking: Max. The deepest reasoning Inkling 2 Mini offers — for the hardest problems, at the cost of speed.',
+};
+
 const _MUSE_GLIMMER_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. The lightest reasoning Muse Glimmer offers — fastest replies, for simple, scoped tasks.',
   medium: 'Thinking: Medium. A moderate reasoning strength — balances speed and depth for everyday tasks.',
@@ -221,6 +228,7 @@ const _THINKING_DESC: Record<ThinkingFamily, Record<string, string>> = {
   gpt_oss_reasoning_effort: _GPT_OSS_THINKING_DESC,
   qwen4exp_reasoning_effort: _QWEN4EXP_THINKING_DESC,
   qwen4_reasoning_effort: _QWEN4_THINKING_DESC,
+  inkling_reasoning_effort: _INKLING_THINKING_DESC,
   muse_glimmer_reasoning_strength: _MUSE_GLIMMER_THINKING_DESC,
   anthropic_effort: _ANTHROPIC_THINKING_DESC,
   openai_reasoning_effort: _OPENAI_THINKING_DESC,

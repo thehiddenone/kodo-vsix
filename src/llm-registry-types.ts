@@ -528,7 +528,7 @@ export function localLaunchWarnings(
 /** Which reasoning-tiering mechanism a `base_llm` uses — see
  * kodo/doc/LLM_REGISTRY.md §4.5/§4.5a/§3a.
  *
- * The first five are **local**: `qwen_reasoning_budget` rides a 6-tier
+ * The first six are **local**: `qwen_reasoning_budget` rides a 6-tier
  * `--reasoning-budget`/`thinking_budget_tokens` scale, `gpt_oss_reasoning_effort`
  * rides GPT-OSS's built-in 3-tier `reasoning_effort`,
  * `qwen4exp_reasoning_effort` rides the same `reasoning_effort` field on
@@ -536,8 +536,11 @@ export function localLaunchWarnings(
  * `low`/`medium`/`xhigh` and rejects GPT-OSS's `high` —
  * `qwen4_reasoning_effort` rides it again on Qwen4-35B-A3B, whose template
  * accepts `off`/`low`/`high`/`xhigh` and rejects `medium` (the only local
- * family with an `off` tier), and `muse_glimmer_reasoning_strength` rides
- * Muse Glimmer's 4-tier `reasoning_strength` template field.
+ * family with an `off` tier), `inkling_reasoning_effort` rides it on
+ * Inkling 2 Mini with `low`/`medium`/`high`/`max` and the template's own
+ * default `high` (`max` is the template's top level, 0.99), and
+ * `muse_glimmer_reasoning_strength` rides Muse Glimmer's 4-tier
+ * `reasoning_strength` template field.
  *
  * The rest are **cloud** — one family per vendor, keyed by a synthetic
  * `base_llm` that is just the vendor key (`"anthropic"`, `"openai"`, …; not a
@@ -547,7 +550,8 @@ export function localLaunchWarnings(
  * DeepSeek's and Kimi's have no `medium`, Alibaba's jumps `medium` → `xhigh`,
  * Meta's has a `minimal` and no `max`. The tier the user sees is always
  * exactly the value the backend sends, which is also why each family needs
- * its own tooltip table in `ModeControls.tsx`.
+ * its own tooltip table in `webview/sessionParamLabels.ts` (`ModeControls.tsx`
+ * only imports it).
  *
  * Treat this set as **open**: it is server-driven (the `thinking_families`
  * payload), so a new vendor can appear before this array does — that is what
@@ -557,6 +561,7 @@ export const THINKING_FAMILIES = [
   'gpt_oss_reasoning_effort',
   'qwen4exp_reasoning_effort',
   'qwen4_reasoning_effort',
+  'inkling_reasoning_effort',
   'muse_glimmer_reasoning_strength',
   'anthropic_effort',
   'openai_reasoning_effort',
