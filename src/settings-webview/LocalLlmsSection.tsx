@@ -1,6 +1,10 @@
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { DownloadsSection, UpdatesBanner } from './DownloadsSection';
-import { LLM_FILTER_MIN_CHARS, llmFilterNeedle, matchesLlmFilter, ramWarning } from './localLlmUtils';
+import {
+  LLM_FILTER_MIN_CHARS, llmFilterNeedle, matchesLlmFilter, ramWarning, splitLlmCards,
+} from './localLlmUtils';
+import type { LlmCardGroups } from './localLlmUtils';
 import { ModelCard } from './ModelCard';
 import type { LocalDownloadState, LocalRegistryEntry, UiSettings } from './types';
 import { vscode } from './vscode';
@@ -37,6 +41,39 @@ function LlmFilterInput({ value, onChange }: { value: string; onChange: (value: 
   );
 }
 
+/** One family-grouped card list ("Modern LLM quants" or "Historical LLM
+ *  quants"). Each group header reads "(matched of total)" while the text
+ *  filter drops some of its entries, else just "(total)". */
+function LlmCardGroupList({ cards, expandedGroups, onToggle, renderCard }: {
+  cards: LlmCardGroups;
+  expandedGroups: Set<string>;
+  onToggle: (key: string) => void;
+  renderCard: (entry: LocalRegistryEntry) => ComponentChildren;
+}) {
+  return (
+    <>
+      {[...cards.groups.entries()].map(([key, entries]) => {
+        const expanded = expandedGroups.has(key);
+        const total = cards.totals.get(key) ?? entries.length;
+        return (
+          <div className="base-llm-group" key={key}>
+            <div className={'group-header' + (expanded ? ' expanded' : '')} onClick={() => onToggle(key)}>
+              <span className="chevron">▶</span>
+              <span className="group-title">{key}</span>
+              <span className="group-count">
+                ({entries.length === total ? total : `${entries.length} of ${total}`})
+              </span>
+            </div>
+            <div className={'group-body' + (expanded ? ' expanded' : '')}>
+              {entries.map(renderCard)}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 export function LocalLlmsSection({
   localRegistry, downloads, updatableNames, isMac, detectedVramGb, detectedRamGb, installedLlamaCppVersion, uiSettings,
   onAddHf, onAddFile, onAddServer, onConfigure, onManageProfiles,
@@ -44,9 +81,9 @@ export function LocalLlmsSection({
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [installedExpanded, setInstalledExpanded] = useState(false);
   const [installedFilter, setInstalledFilter] = useState('');
-  const [availableFilter, setAvailableFilter] = useState('');
+  const [quantsFilter, setQuantsFilter] = useState('');
   const installedNeedle = llmFilterNeedle(installedFilter);
-  const availableNeedle = llmFilterNeedle(availableFilter);
+  const quantsNeedle = llmFilterNeedle(quantsFilter);
 
   const downloadingNames = new Set(downloads.map((d) => d.name));
   const cardProps = {
@@ -64,20 +101,33 @@ export function LocalLlmsSection({
     ? localRegistry
     : localRegistry.filter((e) => e.installed || !ramWarning(e, detectedVramGb, detectedRamGb));
 
-  // An active filter drops non-matching cards, so a group left empty
-  // disappears entirely. Groups keep their expanded/collapsed state while
-  // filtering; the header count reads "matched of total" (total = what the
-  // group holds with the RAM/VRAM filter alone) unless every entry matched.
-  const groups = new Map<string, LocalRegistryEntry[]>();
-  const groupTotals = new Map<string, number>();
-  for (const entry of cardEntries) {
-    const key = entry.base_llm || entry.name;
-    groupTotals.set(key, (groupTotals.get(key) ?? 0) + 1);
-    if (!matchesLlmFilter(entry, availableNeedle)) { continue; }
-    const list = groups.get(key) ?? [];
-    list.push(entry);
-    groups.set(key, list);
+  // The cards split into "Modern LLM quants" and "Historical LLM quants" by
+  // the server's `historical` flag (missing = modern). One filter box and the
+  // checkbox above serve both lists. An active filter drops non-matching
+  // cards, so a group left empty disappears entirely. Groups keep their
+  // expanded/collapsed state while filtering; the header count reads
+  // "matched of total" (total = what the group holds with the RAM/VRAM
+  // filter alone) unless every entry matched.
+  const { modern, historical } = splitLlmCards(cardEntries, quantsNeedle);
+  const modernCount = localRegistry.filter((e) => e.historical !== true).length;
+  const historicalCount = localRegistry.length - modernCount;
+  const renderCard = (entry: LocalRegistryEntry) => <ModelCard key={entry.name} entry={entry} {...cardProps} />;
+
+  /** The empty-state text of a card list holding no visible group, or `null`
+   *  when it has groups to show. */
+  function emptyListMessage(cards: LlmCardGroups, era: 'modern' | 'historical'): string | null {
+    if (cards.groups.size > 0) { return null; }
+    if (quantsNeedle !== null) {
+      return `No ${era} quant matches "${quantsFilter.trim()}"`
+        + (uiSettings.showAllLocalLlmQuants
+          ? '.'
+          : ' among those this system can run — check "Show all LLM quants" above to search them all.');
+    }
+    return `Every ${era} quant is hidden because this system's detected RAM/VRAM is below what it needs — check `
+      + '"Show all LLM quants" above to see them anyway.';
   }
+  const modernEmpty = emptyListMessage(modern, 'modern');
+  const historicalEmpty = emptyListMessage(historical, 'historical');
 
   function toggleGroup(key: string) {
     setExpandedGroups((prev) => {
@@ -140,7 +190,7 @@ export function LocalLlmsSection({
         <hr className="divider" />
       </div>
 
-      <div className="section-heading">Available local LLM quants</div>
+      <div className="section-heading">Modern LLM quants</div>
       <p className="explain">
         Browse the quants below and click &quot;Download and Install&quot; to fetch one — once it finishes, it
         shows up above under Installed and is ready to use.
@@ -159,42 +209,39 @@ export function LocalLlmsSection({
         Show all LLM quants including those that will not run on this system due to insufficient RAM/VRAM
       </label>
 
-      {localRegistry.length > 0 && <LlmFilterInput value={availableFilter} onChange={setAvailableFilter} />}
+      {localRegistry.length > 0 && <LlmFilterInput value={quantsFilter} onChange={setQuantsFilter} />}
 
       <div id="cards">
         {localRegistry.length === 0 ? (
           <div id="empty-msg">No local LLMs yet — add one above.</div>
-        ) : groups.size === 0 && availableNeedle !== null ? (
-          <div id="empty-msg">
-            No quant matches &quot;{availableFilter.trim()}&quot;
-            {uiSettings.showAllLocalLlmQuants ? '.' : ' among those this system can run — check "Show all LLM quants" above to search them all.'}
-          </div>
-        ) : groups.size === 0 ? (
-          <div id="empty-msg">
-            Every quant is hidden because this system&apos;s detected RAM/VRAM is below what it needs — check
-            &quot;Show all LLM quants&quot; above to see them anyway.
-          </div>
+        ) : modernCount === 0 ? (
+          <div id="empty-msg">No modern quants — every LLM in your registry is listed under Historical LLM quants below.</div>
+        ) : modernEmpty !== null ? (
+          <div id="empty-msg">{modernEmpty}</div>
         ) : (
-          [...groups.entries()].map(([key, entries]) => {
-            const expanded = expandedGroups.has(key);
-            const total = groupTotals.get(key) ?? entries.length;
-            return (
-              <div className="base-llm-group" key={key}>
-                <div className={'group-header' + (expanded ? ' expanded' : '')} onClick={() => toggleGroup(key)}>
-                  <span className="chevron">▶</span>
-                  <span className="group-title">{key}</span>
-                  <span className="group-count">
-                    ({entries.length === total ? total : `${entries.length} of ${total}`})
-                  </span>
-                </div>
-                <div className={'group-body' + (expanded ? ' expanded' : '')}>
-                  {entries.map((entry) => <ModelCard key={entry.name} entry={entry} {...cardProps} />)}
-                </div>
-              </div>
-            );
-          })
+          <LlmCardGroupList cards={modern} expandedGroups={expandedGroups} onToggle={toggleGroup} renderCard={renderCard} />
         )}
       </div>
+
+      {historicalCount > 0 && (
+        <div id="historical-section">
+          <hr className="divider" />
+          <div className="section-heading">Historical LLM quants</div>
+          <p className="explain">
+            Older releases, and models a newer one in the same size class has superseded. The checkbox and the
+            filter above apply here too.
+          </p>
+          <div id="historical-cards">
+            {historicalEmpty !== null ? (
+              <div id="empty-msg">{historicalEmpty}</div>
+            ) : (
+              <LlmCardGroupList
+                cards={historical} expandedGroups={expandedGroups} onToggle={toggleGroup} renderCard={renderCard}
+              />
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

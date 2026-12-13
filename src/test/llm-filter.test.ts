@@ -1,10 +1,11 @@
 import * as assert from 'assert';
 
-import { llmFilterNeedle, matchesLlmFilter } from '../settings-webview/localLlmUtils';
+import { llmFilterNeedle, matchesLlmFilter, splitLlmCards } from '../settings-webview/localLlmUtils';
 import type { LocalRegistryEntry } from '../settings-webview/types';
 
-// The Kōdo Settings panel's "Installed" and "Available local LLM quants"
-// filter boxes. Pure string logic — no VS Code window, no webview, no server.
+// The Kōdo Settings panel's "Installed" and "Modern LLM quants" filter boxes,
+// and the split of the cards into "Modern LLM quants" and "Historical LLM
+// quants". Pure logic — no VS Code window, no webview, no server.
 function entry(overrides: Partial<LocalRegistryEntry>): LocalRegistryEntry {
   return {
     name: 'bartowski-ling-3-0-flash-q4-k-m',
@@ -63,5 +64,47 @@ suite('matchesLlmFilter', () => {
 
   test('rejects an entry no field matches', () => {
     assert.strictEqual(matchesLlmFilter(entry({}), llmFilterNeedle('gemma')), false);
+  });
+});
+
+suite('splitLlmCards', () => {
+  const nanbeige42 = entry({ name: 'nanbeige42-q4', base_llm: 'Nanbeige4.2-3B', historical: true });
+  const nanbeige42q8 = entry({ name: 'nanbeige42-q8', base_llm: 'Nanbeige4.2-3B', historical: true, description: 'Q8_0' });
+  const nanbeige43 = entry({ name: 'nanbeige43-q4', base_llm: 'Nanbeige4.3-3B', historical: false });
+  const legacy = entry({ name: 'from-an-older-server', base_llm: 'Ling-3.0-Flash' });
+  const custom = entry({ kind: 'custom_file', name: 'my-local-model', description: undefined, repo_id: undefined });
+
+  function keys(groups: Map<string, unknown>): string[] {
+    return [...groups.keys()];
+  }
+
+  test('lists historical families apart from modern ones, grouped by family', () => {
+    const { modern, historical } = splitLlmCards([nanbeige42, nanbeige43, nanbeige42q8], null);
+    assert.deepStrictEqual(keys(modern.groups), ['Nanbeige4.3-3B']);
+    assert.deepStrictEqual(historical.groups.get('Nanbeige4.2-3B'), [nanbeige42, nanbeige42q8]);
+    assert.deepStrictEqual(keys(historical.groups), ['Nanbeige4.2-3B']);
+  });
+
+  test('treats an entry without the flag (an older server) as modern', () => {
+    const { modern, historical } = splitLlmCards([legacy], null);
+    assert.deepStrictEqual(keys(modern.groups), ['Ling-3.0-Flash']);
+    assert.strictEqual(historical.groups.size, 0);
+  });
+
+  test('groups a custom entry under its own name', () => {
+    const { modern } = splitLlmCards([custom], null);
+    assert.deepStrictEqual(modern.groups.get('my-local-model'), [custom]);
+  });
+
+  test('one filter applies to both lists and drops groups with no match', () => {
+    const { modern, historical } = splitLlmCards([nanbeige42, nanbeige43, legacy], llmFilterNeedle('nanbeige'));
+    assert.deepStrictEqual(keys(modern.groups), ['Nanbeige4.3-3B']);
+    assert.deepStrictEqual(keys(historical.groups), ['Nanbeige4.2-3B']);
+  });
+
+  test('counts each group total before the text filter', () => {
+    const { historical } = splitLlmCards([nanbeige42, nanbeige42q8], llmFilterNeedle('q8_0'));
+    assert.deepStrictEqual(historical.groups.get('Nanbeige4.2-3B'), [nanbeige42q8]);
+    assert.strictEqual(historical.totals.get('Nanbeige4.2-3B'), 2);
   });
 });

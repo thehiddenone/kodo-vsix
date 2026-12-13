@@ -287,6 +287,14 @@ export interface LocalRegistryEntry {
    * older than the field; read as `false`.
    */
   user_catalog?: boolean;
+  /**
+   * The entry's family (`base_llm`) is historical — superseded by a newer
+   * model of the same lab line in the same size class, or released before
+   * the server's cutoff — so Kōdo Settings lists it under "Historical LLM
+   * quants" instead of "Modern LLM quants". Absent from servers older than
+   * the field; read as `false` (modern).
+   */
+  historical?: boolean;
   description: string;
   repo_id: string;
   filename: string;

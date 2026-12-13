@@ -413,3 +413,39 @@ export function matchesLlmFilter(entry: LocalRegistryEntry, needle: string | nul
   return [entry.description || entry.name, entry.repo_id, entry.base_llm]
     .some((field) => field !== undefined && field.toLowerCase().includes(needle));
 }
+
+/** One "Modern LLM quants" or "Historical LLM quants" card list: the entries
+ *  that survive the text filter, grouped by family, plus how many entries
+ *  each group holds before the text filter (the "of total" in its header). */
+export interface LlmCardGroups {
+  /** Group key (`base_llm`, falling back to the entry name for `custom_*`
+   *  entries) → matching entries, in registry order. A group with no match is
+   *  absent. */
+  groups: Map<string, LocalRegistryEntry[]>;
+  /** Group key → entry count before the text filter. Has every group key,
+   *  including those `groups` dropped. */
+  totals: Map<string, number>;
+}
+
+/** Splits the card entries into the "Modern LLM quants" and "Historical LLM
+ *  quants" lists — by the server's `historical` flag, missing (an older
+ *  server) meaning modern — and groups each by family, keeping only the
+ *  entries `needle` matches (`matchesLlmFilter`). The RAM/VRAM "Show all"
+ *  filter is the caller's job: pass the entries it leaves. */
+export function splitLlmCards(
+  entries: LocalRegistryEntry[],
+  needle: string | null,
+): { modern: LlmCardGroups; historical: LlmCardGroups } {
+  const modern: LlmCardGroups = { groups: new Map(), totals: new Map() };
+  const historical: LlmCardGroups = { groups: new Map(), totals: new Map() };
+  for (const entry of entries) {
+    const target = entry.historical === true ? historical : modern;
+    const key = entry.base_llm || entry.name;
+    target.totals.set(key, (target.totals.get(key) ?? 0) + 1);
+    if (!matchesLlmFilter(entry, needle)) { continue; }
+    const list = target.groups.get(key) ?? [];
+    list.push(entry);
+    target.groups.set(key, list);
+  }
+  return { modern, historical };
+}

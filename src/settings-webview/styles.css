@@ -876,7 +876,7 @@
       color: var(--vscode-descriptionForeground);
     }
 
-    /* --- "Installed" / "Available local LLM quants" filter boxes (UI-only) --- */
+    /* --- "Installed" / "Modern LLM quants" filter boxes (UI-only) --- */
     .llm-filter-input {
       display: block;
       width: 100%;

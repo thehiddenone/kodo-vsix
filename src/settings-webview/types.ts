@@ -435,8 +435,8 @@ export interface UiSettings {
    *  every new chunk of content regardless of scroll position. Backs
    *  `GeneralSection.tsx`'s "Auto-scroll" radio choice. */
   autoScroll: 'off' | 'auto' | 'always';
-  /** Whether the "Local Inference" tab's "Available local LLM quants" list
-   *  shows every entry (`true`) or hides ones the detected VRAM+RAM can't
+  /** Whether the "Local Inference" tab's "Modern LLM quants" and
+   *  "Historical LLM quants" lists show every entry (`true`) or hides ones the detected VRAM+RAM can't
    *  run (`false`, the default). Never hides an already-installed entry.
    *  Backs `LocalLlmsSection.tsx`'s checkbox. */
   showAllLocalLlmQuants: boolean;
@@ -586,6 +586,10 @@ export interface LocalRegistryEntry {
   /** Defined by a file in `~/.kodo/local_llms/` ("user-installed"); a
    *  `hardcoded_hf` entry without it is "built-in". */
   user_catalog?: boolean;
+  /** Its family is superseded or released before the server's cutoff, so it
+   *  is listed under "Historical LLM quants". Missing (older servers) means
+   *  modern. */
+  historical?: boolean;
   description?: string;
   base_llm?: string;
   quant_type?: string;
