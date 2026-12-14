@@ -3,8 +3,10 @@ import * as assert from 'assert';
 import {
   CATALOG_TTL_SECONDS,
   CATALOG_VENDORS,
+  catalogResolvesUnlistedPicks,
   isCatalogStale,
   mergeCloudModels,
+  storedCloudTiers,
   vendorsDueForRefresh,
 } from '../cloud-catalog-policy';
 import type { CloudRegistry, CloudVendorInfo } from '../llm-registry-types';
@@ -123,6 +125,38 @@ suite('Cloud tier defaults', () => {
   test('malformed settings are ignored', () => {
     const merged = mergeCloudModels('nonsense', registryOf(vendorInfo()), FIXED);
     assert.deepStrictEqual(merged[CATALOG_VENDORS[0]], vendorInfo().tier_defaults);
+  });
+});
+
+suite('Cloud catalog session checks', () => {
+  test('a server with fetched catalogs resolves unlisted picks for every catalog vendor', () => {
+    const registry = registryOf(vendorInfo({ fetched_at: NOW }));
+    for (const vendor of CATALOG_VENDORS) {
+      assert.strictEqual(catalogResolvesUnlistedPicks(registry, vendor), true, vendor);
+    }
+  });
+
+  test('an older server without fetched catalogs keeps the missing-model check', () => {
+    const info = vendorInfo();
+    delete info.fetched_at;
+    const registry = registryOf(info);
+    for (const vendor of CATALOG_VENDORS) {
+      assert.strictEqual(catalogResolvesUnlistedPicks(registry, vendor), false, vendor);
+    }
+  });
+
+  test('vendors outside the catalog set keep the missing-model check', () => {
+    const registry: CloudRegistry = { openrouter: vendorInfo(), bedrock: vendorInfo() };
+    assert.strictEqual(catalogResolvesUnlistedPicks(registry, 'openrouter'), false);
+    assert.strictEqual(catalogResolvesUnlistedPicks(registry, 'bedrock'), false);
+  });
+
+  test('stored tiers are the settings.json picks with no defaults filled in', () => {
+    const [vendor] = CATALOG_VENDORS;
+    const stored = { [vendor]: { high: 'big', bogus: 'x', max: 7 } };
+    assert.deepStrictEqual(storedCloudTiers(stored, vendor), { high: 'big' });
+    assert.deepStrictEqual(storedCloudTiers({}, vendor), {});
+    assert.deepStrictEqual(storedCloudTiers(undefined, vendor), {});
   });
 });
 

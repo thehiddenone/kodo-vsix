@@ -9,6 +9,7 @@
  * All times are epoch seconds, as the server sends them.
  */
 
+import { EFFORT_LEVELS } from './llm-registry-types';
 import type { CloudRegistry } from './llm-registry-types';
 
 /** The vendors whose catalog the server fetches from the vendor's own API.
@@ -59,6 +60,46 @@ export function vendorsDueForRefresh(
   now: number,
 ): string[] {
   return CATALOG_VENDORS.filter((vendor) => isCatalogStale(registry, vendor, now) && hasActiveKey(vendor));
+}
+
+/**
+ * Whether the server resolves a stored pick that *vendor*'s catalog does not
+ * list instead of failing on it: true for a catalog vendor whose registry
+ * entry comes from a server with fetched catalogs (`fetched_at` present). Such
+ * a server uses a deprecated id as-is and swaps a removed one for the tier
+ * default (kodo/doc/CLOUD_CATALOG.md D2, §10), and the served `models` list
+ * leaves deprecated models out, so an unlisted id never makes a session's LLM
+ * unavailable. An older server, or a vendor outside the catalog set, keeps the
+ * "no longer offered" check.
+ */
+export function catalogResolvesUnlistedPicks(registry: CloudRegistry, vendor: string): boolean {
+  const info = registry[vendor];
+  return isCatalogVendor(vendor) && info !== undefined && info.fetched_at !== undefined;
+}
+
+/**
+ * *vendor*'s per-tier picks exactly as settings.json stores them under
+ * `models.cloud` (*storedCloud*, unvalidated): string picks for the four
+ * effort tiers only, no defaults filled in. This is what the server captures
+ * as a session's cloud selection (`LlmSelection.from_settings`), so it is what
+ * a bound session's selection is compared against.
+ */
+export function storedCloudTiers(storedCloud: unknown, vendor: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!storedCloud || typeof storedCloud !== 'object') {
+    return result;
+  }
+  const effortMap = (storedCloud as Record<string, unknown>)[vendor];
+  if (!effortMap || typeof effortMap !== 'object') {
+    return result;
+  }
+  for (const effort of EFFORT_LEVELS) {
+    const modelId = (effortMap as Record<string, unknown>)[effort];
+    if (typeof modelId === 'string') {
+      result[effort] = modelId;
+    }
+  }
+  return result;
 }
 
 /**

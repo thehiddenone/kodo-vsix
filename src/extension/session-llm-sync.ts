@@ -8,12 +8,15 @@
  *
  * Before applying, the session's LLM is checked (D11). When it cannot be bound
  * again — the GGUF or self-hosted entry is gone, the cloud vendor has no key, a
- * model left the vendor's catalog — a sticky error toast says why and the
+ * model left the OpenRouter or Bedrock catalog (the seven direct vendors'
+ * fetched catalogs fall back to the tier default server-side instead) — a
+ * sticky error toast says why and the
  * sidebar switches to the topmost local card, which is captured into the
  * session as its next LLM (D12).
  */
 
 import * as vscode from 'vscode';
+import { catalogResolvesUnlistedPicks, storedCloudTiers } from '../cloud-catalog-policy';
 import * as cloudCredentials from '../cloud-credentials';
 import { makeRequest } from '../envelope';
 import { sameLlmSelection, settingsPatchFor, topmostLocalCard, unavailableReason } from '../session-llm';
@@ -22,7 +25,7 @@ import type { SessionController } from '../session/controller';
 import { pushCloudAiSettingsState } from './cloud-ai-settings';
 import { sendControl } from './control-send';
 import { lastActiveSession } from './session-llm-capture';
-import { readCloudModels, readCloudUniform, readOpenRouterAutoMode, readSettings, readUiSettings, writeSettings } from './settings-io';
+import { readCloudUniform, readOpenRouterAutoMode, readSettings, readUiSettings, writeSettings } from './settings-io';
 import { state } from './state';
 import { broadcastThinkingContext } from './thinking-context';
 
@@ -39,10 +42,13 @@ function sidebarSelection(): LlmSelection | null {
   }
   const vendor = state.activeCloudVendorState;
   const uniform = readCloudUniform()[vendor] ?? { enabled: false, modelId: null };
+  const models = readSettings().models as Record<string, unknown> | undefined;
   return {
     kind: 'cloud',
     vendor,
-    tiers: { ...(readCloudModels()[vendor] ?? {}) },
+    // The stored picks only, not the tier defaults the settings surfaces fill
+    // in: the server captures a session's selection from settings.json as is.
+    tiers: storedCloudTiers(models?.cloud, vendor),
     uniformEnabled: uniform.enabled,
     uniformModel: uniform.modelId ?? '',
     openrouterAuto: vendor === 'openrouter' && readOpenRouterAutoMode(),
@@ -67,6 +73,9 @@ async function availabilityFacts(selection: LlmSelection): Promise<AvailabilityF
       if (vendor === 'bedrock') {
         const catalog = state.bedrockCatalogState;
         return catalog.length === 0 ? null : catalog.some((m) => m.id === modelId);
+      }
+      if (catalogResolvesUnlistedPicks(state.cloudRegistryState, vendor)) {
+        return null; // the server uses a deprecated id as is and swaps a removed one for the tier default
       }
       const models = state.cloudRegistryState[vendor]?.models;
       return models === undefined ? null : models.some((m) => m.model_id === modelId);
