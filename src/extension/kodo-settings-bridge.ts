@@ -1180,12 +1180,15 @@ async function onKodoSettingsMessage(msg: KodoSettingsMessage): Promise<void> {
     return;
   }
   if (msg.type === 'refresh_cloud_catalog') {
-    // A failure the server reports comes back inside the vendor's registry
-    // entry as `refresh_error`, which the vendor tab shows under the button.
+    // A failure the server reports usually comes back inside the vendor's
+    // registry entry as `refresh_error`, which the vendor tab shows under the
+    // button; only a failure without one needs a toast.
     try {
       const result = await refreshCloudCatalog(msg.vendor);
       if (result.outcome === 'no_key') {
         vscode.window.showErrorMessage('Kōdo: add an API access key first, then refresh the model list.');
+      } else if (result.outcome === 'failed' && !result.registryAdopted) {
+        vscode.window.showErrorMessage(`Kōdo: could not refresh the model list — ${result.error}`);
       }
     } catch {
       vscode.window.showErrorMessage('Kōdo: could not reach the server to refresh the model list.');

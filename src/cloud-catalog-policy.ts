@@ -28,6 +28,14 @@ export const CATALOG_VENDORS: readonly string[] = [
  *  `CATALOG_TTL_SECONDS`. */
 export const CATALOG_TTL_SECONDS = 12 * 3600;
 
+/** How often an open window re-runs the stale-catalog sweep (§8 trigger 4).
+ *  The sweep refreshes only catalogs at least {@link CATALOG_TTL_SECONDS} old,
+ *  so ticking once per TTL would skip a catalog fetched seconds after the
+ *  previous tick and let it age to almost twice the TTL; an hourly tick keeps
+ *  every keyed catalog within an hour of the TTL and sends nothing while all
+ *  of them are current. */
+export const CATALOG_SWEEP_INTERVAL_SECONDS = 3600;
+
 /** Whether *vendor* is one of {@link CATALOG_VENDORS}. */
 export function isCatalogVendor(vendor: string): boolean {
   return CATALOG_VENDORS.includes(vendor);
