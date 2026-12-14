@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { CATALOG_VENDORS, mergeCloudModels } from '../cloud-catalog-policy';
 import { makeRequest } from '../envelope';
 import type { UiSettings } from '../settings-panel/types';
 import { DEFAULT_UI_SETTINGS, parseUiSettings } from '../ui-settings-parse';
@@ -234,7 +235,7 @@ export function readBedrockProfile(): string {
  *  `undefined`, so callers never need an extra fallback. */
 export function readCloudUniform(): Record<string, { enabled: boolean; modelId: string | null }> {
   const result: Record<string, { enabled: boolean; modelId: string | null }> = {};
-  for (const vendor of Object.keys(DEFAULT_CLOUD_MODELS)) {
+  for (const vendor of [...CATALOG_VENDORS, ...Object.keys(FIXED_CLOUD_MODEL_DEFAULTS)]) {
     result[vendor] = { enabled: false, modelId: null };
   }
   const models = readSettings()['models'] as Record<string, unknown> | undefined;
@@ -254,71 +255,14 @@ export function readCloudUniform(): Record<string, { enabled: boolean; modelId: 
 }
 
 /**
- * Display-only fallback for vendors/efforts not yet present in
- * ~/.kodo/etc/settings.json — mirrors the kodo server's own
+ * Display-only fallback for the two vendors whose tier defaults are fixed
+ * rather than read from a fetched catalog — mirrors the kodo server's own
  * `_DEFAULT_USER_SETTINGS["models"]["cloud"]` (kodo/src/kodo/server/_config.py).
- * The server is the sole writer of that file's defaults (`_ensure_user_settings`,
- * run at server startup); this just keeps the webview's radios from rendering
- * unselected in the window before that has happened, or before the user has
- * changed anything for a given vendor. Never written to disk from here.
+ * The seven catalog vendors (`CATALOG_VENDORS`) take theirs from
+ * `cloud_registry`'s `tier_defaults` instead (kodo/doc/CLOUD_CATALOG.md §10).
+ * Never written to disk from here.
  */
-const DEFAULT_CLOUD_MODELS: Record<string, Record<string, string>> = {
-  anthropic: {
-    low: 'claude-haiku-4-5-20251001',
-    medium: 'claude-sonnet-5',
-    high: 'claude-opus-5',
-    max: 'claude-fable-5',
-  },
-  // Only 3 GPT-5.6 SKUs exist for 4 effort tiers -- Terra covers both
-  // "medium" and "high", Sol is reserved for "max" only.
-  openai: {
-    low: 'gpt-5.6-luna',
-    medium: 'gpt-5.6-terra',
-    high: 'gpt-5.6-terra',
-    max: 'gpt-5.6-sol',
-  },
-  // Meta has no effort-tiered lineup at all -- Muse Spark 1.2 is the one
-  // model Meta's Model API offers, so it covers all four tiers.
-  meta: {
-    low: 'muse-spark-1.2',
-    medium: 'muse-spark-1.2',
-    high: 'muse-spark-1.2',
-    max: 'muse-spark-1.2',
-  },
-  // Two Gemini SKUs exist for 4 effort tiers -- gemini-3.6-flash covers
-  // medium/high/max, gemini-3.5-flash-lite is reserved for low.
-  google: {
-    low: 'gemini-3.5-flash-lite',
-    medium: 'gemini-3.6-flash',
-    high: 'gemini-3.6-flash',
-    max: 'gemini-3.6-flash',
-  },
-  // Three Qwen3.8 SKUs exist for 4 effort tiers -- qwen3.8-plus covers both
-  // "medium" and "high", same shape as the openai row above.
-  alibaba: {
-    low: 'qwen3.8-flash',
-    medium: 'qwen3.8-plus',
-    high: 'qwen3.8-plus',
-    max: 'qwen3.8-max',
-  },
-  // Two DeepSeek SKUs exist for 4 effort tiers -- a plain 2-2 split (unlike
-  // the openai/alibaba "middle SKU covers two tiers" shape above): V4 Flash
-  // covers low/medium, V4 Pro covers high/max.
-  deepseek: {
-    low: 'deepseek-v4-flash',
-    medium: 'deepseek-v4-flash',
-    high: 'deepseek-v4-pro',
-    max: 'deepseek-v4-pro',
-  },
-  // Two Kimi SKUs exist for 4 effort tiers -- a plain 2-2 split, same shape
-  // as the deepseek row above: kimi-k2.7-code covers low/medium, kimi-k3
-  // covers high/max.
-  kimi: {
-    low: 'kimi-k2.7-code',
-    medium: 'kimi-k2.7-code',
-    high: 'kimi-k3',
-    max: 'kimi-k3',
-  },
+const FIXED_CLOUD_MODEL_DEFAULTS: Record<string, Record<string, string>> = {
   // OpenRouter has no fixed lineup at all -- every tier defaults to the
   // router pseudo-model "openrouter/auto", overridable per tier in Manual
   // mode (kodo/doc/LLM_REGISTRY.md §3a).
@@ -342,28 +286,13 @@ const DEFAULT_CLOUD_MODELS: Record<string, Record<string, string>> = {
   },
 };
 
-/** vendor -> effort -> model_id, mirrors settings.json's `models.cloud`, filled in with defaults. */
+/** vendor -> effort -> model_id, mirrors settings.json's `models.cloud`, with
+ *  every tier it leaves unset filled from the vendor's catalog `tier_defaults`
+ *  (or, for OpenRouter and Bedrock, their fixed defaults). A catalog vendor
+ *  whose catalog has not arrived yet has only its stored picks. */
 export function readCloudModels(): Record<string, Record<string, string>> {
-  const result: Record<string, Record<string, string>> = {};
-  for (const [vendor, defaults] of Object.entries(DEFAULT_CLOUD_MODELS)) {
-    result[vendor] = { ...defaults };
-  }
   const models = readSettings()['models'] as Record<string, unknown> | undefined;
-  const cloud = models?.['cloud'];
-  if (cloud && typeof cloud === 'object') {
-    for (const [vendor, effortMap] of Object.entries(cloud as Record<string, unknown>)) {
-      if (effortMap && typeof effortMap === 'object') {
-        const clean: Record<string, string> = { ...result[vendor] };
-        for (const [effort, modelId] of Object.entries(effortMap as Record<string, unknown>)) {
-          if (typeof modelId === 'string') {
-            clean[effort] = modelId;
-          }
-        }
-        result[vendor] = clean;
-      }
-    }
-  }
-  return result;
+  return mergeCloudModels(models?.['cloud'], state.cloudRegistryState, FIXED_CLOUD_MODEL_DEFAULTS);
 }
 
 export function setMode(mode: 'cloud' | 'local'): void {

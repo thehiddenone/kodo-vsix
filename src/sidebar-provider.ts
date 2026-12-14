@@ -1374,7 +1374,12 @@ function buildHtml(): string {
         tierLabel.textContent = EFFORT_LABELS[effort];
         row.appendChild(tierLabel);
 
-        row.appendChild(makePicker(effort, perTier[effort], model_id => {
+        // A stored pick the catalog no longer lists resolves server-side to the
+        // tier's catalog default (kodo/doc/CLOUD_CATALOG.md D2), so show that.
+        const tierDefaults = (!isCatalogVendor && info.tier_defaults) || {};
+        const stored = perTier[effort];
+        const tierModel = isCatalogVendor || options.some(m => m.id === stored) ? stored : tierDefaults[effort];
+        row.appendChild(makePicker(effort, tierModel, model_id => {
           vsc.postMessage({ type: 'set_cloud_model', vendor, effort, model_id });
         }));
         footer.appendChild(row);
