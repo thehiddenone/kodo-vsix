@@ -52,6 +52,7 @@ import {
 import { registerAgentSchemas } from './extension/agent-schemas';
 import { startBedrockTokenRefresher } from './extension/bedrock-token';
 import { pushCloudAiSettingsState } from './extension/cloud-ai-settings';
+import { startCloudCatalogTimer } from './extension/cloud-catalog';
 import { handleControlEnvelope } from './extension/control-channel';
 import { sendControl, sendControlHello } from './extension/control-send';
 import { createProject } from './extension/create-project';
@@ -113,6 +114,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     kodoDiagnostics().appendLine(`could not remove the old AWS Bedrock keys: ${String(err)}`);
   });
   startBedrockTokenRefresher(context, pushCloudAiSettingsState);
+  // The 12-hour repeat of the hello.ack sweep, for a window left open
+  // (kodo/doc/CLOUD_CATALOG.md §8 trigger 4).
+  startCloudCatalogTimer(context);
 
   // Window-global, independent of the WS connection/session model — polls
   // manager-state.json directly off disk (see local-model-downloads.ts) so a

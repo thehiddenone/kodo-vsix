@@ -34,6 +34,7 @@ import {
   setOpenRouterAutoMode,
 } from './cloud-ai-settings';
 import { fetchHarborOptionsForPanel } from './benchmark';
+import { refreshCloudCatalog, refreshCloudCatalogSilently } from './cloud-catalog';
 import { sendControl, sendControlAwait } from './control-send';
 import { parseHfSearchReply } from './hf-search';
 import {
@@ -1178,10 +1179,25 @@ async function onKodoSettingsMessage(msg: KodoSettingsMessage): Promise<void> {
     }
     return;
   }
+  if (msg.type === 'refresh_cloud_catalog') {
+    // A failure the server reports comes back inside the vendor's registry
+    // entry as `refresh_error`, which the vendor tab shows under the button.
+    try {
+      const result = await refreshCloudCatalog(msg.vendor);
+      if (result.outcome === 'no_key') {
+        vscode.window.showErrorMessage('Kōdo: add an API access key first, then refresh the model list.');
+      }
+    } catch {
+      vscode.window.showErrorMessage('Kōdo: could not reach the server to refresh the model list.');
+    }
+    return;
+  }
   if (msg.type === 'add_key') {
     if (state.extensionContext) {
       await cloudCredentials.addKey(state.extensionContext, msg.vendor, msg.name, msg.secret);
       pushCloudAiSettingsState();
+      // A new key may see models the old one did not (kodo/doc/CLOUD_CATALOG.md §8 trigger 2).
+      void refreshCloudCatalogSilently(msg.vendor);
     }
     return;
   }
@@ -1200,6 +1216,7 @@ async function onKodoSettingsMessage(msg: KodoSettingsMessage): Promise<void> {
   if (msg.type === 'make_active') {
     cloudCredentials.makeActive(msg.vendor, msg.uuid);
     pushCloudAiSettingsState();
+    void refreshCloudCatalogSilently(msg.vendor);
     return;
   }
   // Everything else belongs to the "Local Inference" tab (former standalone

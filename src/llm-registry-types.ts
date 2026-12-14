@@ -6,6 +6,16 @@
  * settings webviews so all three agree on one shape.
  */
 
+/** A cloud model's base-tier price, USD per 1M tokens (kodo/doc/
+ *  CLOUD_CATALOG.md §9). Prompts past a vendor's long-context threshold may
+ *  cost more; only the base tier travels on the wire. */
+export interface CloudModelPricing {
+  input: number;
+  output: number;
+  cache_write: number;
+  cache_read: number;
+}
+
 export interface CloudModelInfo {
   model_id: string;
   name: string;
@@ -13,14 +23,37 @@ export interface CloudModelInfo {
   context_window: number;
   /** One-line "when to pick this" blurb shown in Cloud AI Settings. */
   recommendation: string;
+  /** Maximum output tokens; `0` (or absent, from an older server) = unknown. */
+  max_output_tokens?: number;
+  /** `null` = price unknown (the vendor's API lists the model, Kōdo has no
+   *  price for it). Absent from an older server. */
+  pricing?: CloudModelPricing | null;
+  /** The thinking tiers this model accepts, in the vendor's vocabulary;
+   *  `[]` = no tier control on this model. */
+  thinking_tiers?: string[];
+  /** This model's own default tier; `''` = unknown. */
+  thinking_default?: string;
 }
+
+/** The four effort tiers' default model ids, resolved server-side from the
+ *  live catalog (kodo/doc/CLOUD_CATALOG.md D2). */
+export type CloudTierDefaults = Partial<Record<EffortLevel, string>>;
 
 export interface CloudVendorInfo {
   display_name: string;
   models: CloudModelInfo[];
+  /** When the vendor's catalog was last fetched from its API, epoch seconds;
+   *  `null` = Kōdo's shipped snapshot is in use. Absent from a server that
+   *  predates fetched catalogs, which also has no `cloud.models.refresh`. */
+  fetched_at?: number | null;
+  /** Why the last refresh failed, or `null`. */
+  refresh_error?: string | null;
+  /** Each effort tier's default model, used for tiers settings.json leaves unset. */
+  tier_defaults?: CloudTierDefaults;
 }
 
-/** Vendor key (e.g. "anthropic") -> that vendor's hardcoded models. */
+/** Vendor key (e.g. "anthropic") -> that vendor's catalog (fetched from the
+ *  vendor's API, or Kōdo's shipped snapshot until then). */
 export type CloudRegistry = Record<string, CloudVendorInfo>;
 
 /**

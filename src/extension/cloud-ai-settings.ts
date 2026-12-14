@@ -26,6 +26,7 @@ import {
 import { state } from './state';
 import { broadcastThinkingContext } from './thinking-context';
 import { captureIntoActiveSession } from './session-llm-capture';
+import { refreshCloudCatalogSilently } from './cloud-catalog';
 
 /** Every vendor that takes a stored API key -> its keys.
  *
@@ -392,10 +393,15 @@ export async function handleApiKeyRequest(
     // about to appear) before falling back to the interactive add flow.
     await pruneMissingCloudKeys(vendor);
 
+    const hadKey = (await cloudCredentials.getActiveKey(state.extensionContext, vendor)) !== undefined;
     const key = await cloudCredentials.resolveApiKey(state.extensionContext, vendor);
     pushCloudAiSettingsState();
     if (key) {
       send(makeResponse(requestId, { api_key: key }));
+      if (!hadKey) {
+        // The key was just added through the prompt (kodo/doc/CLOUD_CATALOG.md §8 trigger 2).
+        void refreshCloudCatalogSilently(vendor);
+      }
       return;
     }
 

@@ -13,6 +13,7 @@ import * as hfTokens from '../hf-tokens';
 import { KodoSettingsPanel } from '../settings-panel/panel';
 import type { BedrockModelInfo, CloudRegistry, OpenRouterModelInfo } from '../llm-registry-types';
 import { maybeRefreshBedrockCatalog, pruneMissingCloudKeys, pushCloudAiSettingsState } from './cloud-ai-settings';
+import { refreshStaleCloudCatalogs } from './cloud-catalog';
 import { sendControl } from './control-send';
 import { resumePendingCreateProjectPrompt } from './create-project';
 import { applyLlamaState, onLlamaProgress } from './llamacpp';
@@ -119,6 +120,11 @@ export async function handleControlEnvelope(env: Envelope): Promise<void> {
     // credentials it already has. Fire-and-forget and silent: a window with
     // no Bedrock key configured must not be nagged for one.
     void maybeRefreshBedrockCatalog();
+    // The seven direct vendors' catalogs are fetched with the user's own key
+    // too (kodo/doc/CLOUD_CATALOG.md §8 trigger 1): every one still on the
+    // shipped snapshot or older than 12 h, for a vendor with an active key,
+    // one at a time and silently.
+    void refreshStaleCloudCatalogs();
     // Catch keys whose secret has gone missing now, while the window is idle,
     // rather than at the worst possible moment — mid-turn, when the server
     // pulls the key and the only remaining move is to prompt for it.

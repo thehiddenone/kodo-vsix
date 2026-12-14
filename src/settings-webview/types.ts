@@ -469,15 +469,38 @@ export interface ApiKeyEntry {
   active: boolean;
 }
 
+/** Webview-local mirror of ../llm-registry-types' `CloudModelPricing`:
+ * base-tier USD per 1M tokens. */
+export interface CloudModelPricing {
+  input: number;
+  output: number;
+  cache_write: number;
+  cache_read: number;
+}
+
 export interface CloudModelInfo {
   model_id: string;
   name: string;
   recommendation?: string;
+  context_window?: number;
+  /** `0` or absent = unknown. */
+  max_output_tokens?: number;
+  /** `null` = price unknown; absent from an older server. */
+  pricing?: CloudModelPricing | null;
+  thinking_tiers?: string[];
+  thinking_default?: string;
 }
 
 export interface CloudVendorRegistryInfo {
   display_name: string;
   models: CloudModelInfo[];
+  /** Last fetch from the vendor's API, epoch seconds; `null` = Kōdo's
+   * shipped snapshot; absent from a server without fetched catalogs. */
+  fetched_at?: number | null;
+  /** Why the last refresh failed, or `null`. */
+  refresh_error?: string | null;
+  /** Each effort tier's default model (kodo/doc/CLOUD_CATALOG.md D2). */
+  tier_defaults?: Partial<Record<EffortLevel, string>>;
 }
 
 export type CloudRegistry = Record<string, CloudVendorRegistryInfo>;
@@ -851,6 +874,7 @@ export type OutboundMessage =
   | { type: 'set_bedrock_profile'; profile: string }
   | { type: 'refresh_bedrock_profiles' }
   | { type: 'refresh_bedrock_catalog' }
+  | { type: 'refresh_cloud_catalog'; vendor: string }
   | { type: 'set_cloud_uniform_enabled'; vendor: string; enabled: boolean }
   | { type: 'set_cloud_uniform_model'; vendor: string; model_id: string }
   | { type: 'add_key'; vendor: string; name: string; secret: string }

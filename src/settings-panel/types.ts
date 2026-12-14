@@ -562,7 +562,7 @@ export interface KodoSettingsState {
   /** Configured HuggingFace tokens. */
   hfTokens: HfTokenEntry[];
   /** Per-vendor tab state (former standalone Cloud AI Settings panel) —
-   * hardcoded vendor metadata/models, mirrors settings.json `models.cloud`. */
+   * each catalog vendor's models (fetched or shipped snapshot) and tier defaults. */
   cloudRegistry: CloudRegistry;
   /** vendor -> effort -> model_id. */
   modelsByVendor: Record<string, Record<string, string>>;
@@ -682,6 +682,7 @@ export type KodoSettingsMessage =
   | { type: 'set_bedrock_profile'; profile: string }
   | { type: 'refresh_bedrock_profiles' }
   | { type: 'refresh_bedrock_catalog' }
+  | { type: 'refresh_cloud_catalog'; vendor: string }
   | { type: 'set_cloud_uniform_enabled'; vendor: string; enabled: boolean }
   | { type: 'set_cloud_uniform_model'; vendor: string; model_id: string }
   | { type: 'add_key'; vendor: string; name: string; secret: string }
