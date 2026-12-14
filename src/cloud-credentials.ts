@@ -90,14 +90,24 @@ export function listKeys(vendor: string): ApiKeyEntry[] {
  * A SecretStorage read that *throws* is never treated as a missing key — a
  * locked keychain must not delete the user's configuration.
  *
+ * Never prunes under `vscode.ExtensionMode.Test`. `vscode-test` runs the
+ * extension in a throwaway profile (`.vscode-test/user-data`) whose
+ * SecretStorage is empty, while `cloud_settings.json` resolves through
+ * `os.homedir()` to the user's real file — so every key reads as missing and
+ * a test run would wipe the real key list (it did, 2026-12-13).
+ *
  * @param context Extension context owning the SecretStorage namespace.
  * @param vendor Restrict to one vendor; omit to sweep every vendor in the file.
- * @returns The dropped keys (empty when everything resolved).
+ * @returns The dropped keys (empty when everything resolved, and always
+ *   empty in Test mode).
  */
 export async function pruneMissingKeys(
   context: vscode.ExtensionContext,
   vendor?: string,
 ): Promise<MissingKey[]> {
+  if (context.extensionMode === vscode.ExtensionMode.Test) {
+    return [];
+  }
   const settings = _readCloudSettings();
   const missing: MissingKey[] = [];
 
