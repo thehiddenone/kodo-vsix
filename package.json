@@ -114,6 +114,14 @@
       {
         "command": "kodo.showDiagnostics",
         "title": "Kōdo: Show Diagnostics Log"
+      },
+      {
+        "command": "kodo.dev.exportCloudKeys",
+        "title": "Kōdo (dev): Export Cloud API Keys"
+      },
+      {
+        "command": "kodo.dev.deleteCloudKeys",
+        "title": "Kōdo (dev): Delete Exported Cloud API Keys"
       }
     ],
     "menus": {
@@ -164,6 +172,14 @@
         {
           "command": "kodo.dock.moveToTab",
           "when": "kodo.dockEnabled"
+        },
+        {
+          "command": "kodo.dev.exportCloudKeys",
+          "when": "kodo.devMode"
+        },
+        {
+          "command": "kodo.dev.deleteCloudKeys",
+          "when": "kodo.devMode"
         }
       ]
     }

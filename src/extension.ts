@@ -55,6 +55,7 @@ import { pushCloudAiSettingsState } from './extension/cloud-ai-settings';
 import { handleControlEnvelope } from './extension/control-channel';
 import { sendControl, sendControlHello } from './extension/control-send';
 import { createProject } from './extension/create-project';
+import { registerDevKeyExport } from './dev-key-export';
 import { openCloudAiSettings, openKodoSettings, openLocalInferenceSettings } from './extension/kodo-settings-bridge';
 import { abortLlamaCppInstallOp, installLlamaCpp, startLlamaCpp } from './extension/llamacpp';
 import { pushLocalInferenceState, setActiveLocalModel, setActiveProfile } from './extension/local-llm-registry';
@@ -83,6 +84,7 @@ import {
 import { stableWindowId } from './extension/window-id';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  registerDevKeyExport(context);
   state.extensionContext = context;
   // First thing, before anything that might log: the "Kodo" diagnostic channel
   // has to exist unconditionally to be listed in the Output view — see
