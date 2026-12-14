@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CUSTOM_PROFILE_VALUE, DEFAULT_CHAIN_VALUE, selectedProfileValue } from './bedrockProfile';
-import { catalogStatusText, formatMaxOutput, formatModelPrice, selectedTierModel } from './cloudCatalog';
+import { catalogStatusText, modelFactsText, selectedTierModel } from './cloudCatalog';
 import { BEDROCK_REGIONS, CLOUD_VENDORS, EFFORT_EXAMPLES, EFFORT_LABELS, EFFORT_LEVELS } from './types';
 import type { ApiKeyEntry, BedrockModelInfo, BedrockTokenStatus, CloudRegistry, CloudUniformEntry, CloudVendorRegistryInfo, EffortLevel, OpenRouterModelInfo } from './types';
 import { vscode } from './vscode';
@@ -60,8 +60,7 @@ function EffortSection({ vendor, info, effort, modelId, disabled }: {
 }) {
   const current = selectedTierModel(info, effort, modelId);
   const selected = info.models.find((m) => m.model_id === current) ?? null;
-  const price = selected ? formatModelPrice(selected.pricing) : null;
-  const maxOutput = selected ? formatMaxOutput(selected) : null;
+  const facts = selected ? modelFactsText(selected) : null;
   return (
     <div>
       <div className="effort-title">{EFFORT_LABELS[effort]}</div>
@@ -84,9 +83,7 @@ function EffortSection({ vendor, info, effort, modelId, disabled }: {
         <div className="model-detail">
           <span className="model-name">{selected.name}</span>
           {selected.recommendation && <span className="model-recommendation">{selected.recommendation}</span>}
-          {(price || maxOutput) && (
-            <span className="model-recommendation">{[price, maxOutput].filter(Boolean).join(' · ')}</span>
-          )}
+          {facts && <span className="model-recommendation">{facts}</span>}
         </div>
       )}
     </div>
@@ -146,14 +143,23 @@ function UniformModelSelect({ info, modelId, onSelect }: {
   onSelect: (modelId: string) => void;
 }) {
   const current = modelId && info.models.some((m) => m.model_id === modelId) ? modelId : info.models[0]?.model_id;
+  const selected = info.models.find((m) => m.model_id === current);
+  const facts = selected ? modelFactsText(selected) : null;
   return (
-    <select
-      className="settings-select model-select"
-      value={current}
-      onChange={(e) => onSelect((e.target as HTMLSelectElement).value)}
-    >
-      {info.models.map((model) => <option key={model.model_id} value={model.model_id}>{model.name}</option>)}
-    </select>
+    <div>
+      <select
+        className="settings-select model-select"
+        value={current}
+        onChange={(e) => onSelect((e.target as HTMLSelectElement).value)}
+      >
+        {info.models.map((model) => <option key={model.model_id} value={model.model_id}>{model.name}</option>)}
+      </select>
+      {facts && (
+        <div className="model-detail">
+          <span className="model-recommendation">{facts}</span>
+        </div>
+      )}
+    </div>
   );
 }
 

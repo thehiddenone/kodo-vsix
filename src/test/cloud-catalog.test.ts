@@ -16,6 +16,7 @@ import {
   formatModelPrice,
   formatRelativeTime,
   formatTokenCount,
+  modelFactsText,
   selectedTierModel,
 } from '../settings-webview/cloudCatalog';
 import type { CloudVendorRegistryInfo } from '../settings-webview/types';
@@ -190,9 +191,20 @@ suite('Cloud catalog display text', () => {
     assert.strictEqual(formatTokenCount(1_000_000), '1M');
     assert.strictEqual(formatTokenCount(8_192), '8.2K');
     assert.strictEqual(formatTokenCount(512), '512');
+    assert.strictEqual(formatTokenCount(999_999), '1M');
+    assert.strictEqual(formatTokenCount(999_949), '999.9K');
     assert.strictEqual(formatMaxOutput({ model_id: 'm', name: 'M', max_output_tokens: 64_000 }), 'Max output 64K tokens');
     assert.strictEqual(formatMaxOutput({ model_id: 'm', name: 'M', max_output_tokens: 0 }), null);
     assert.strictEqual(formatMaxOutput({ model_id: 'm', name: 'M' }), null);
+  });
+
+  test('model facts line', () => {
+    assert.strictEqual(
+      modelFactsText({ model_id: 'm', name: 'M', pricing: null, max_output_tokens: 64_000 }),
+      'price unknown · Max output 64K tokens',
+    );
+    assert.strictEqual(modelFactsText({ model_id: 'm', name: 'M', pricing: null }), 'price unknown');
+    assert.strictEqual(modelFactsText({ model_id: 'm', name: 'M' }), null);
   });
 
   test('an unlisted pick shows the tier default, then the first model', () => {

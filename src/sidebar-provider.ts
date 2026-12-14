@@ -1007,7 +1007,7 @@ function buildHtml(): string {
     // _state.cloudRegistry and the loop below would otherwise never render a
     // card for either. Same special-case CloudVendorSection.tsx makes for the
     // Kōdo Settings webview's vendor nav.
-    const CATALOG_VENDOR_DISPLAY_NAMES = {
+    const AGGREGATOR_VENDOR_DISPLAY_NAMES = {
       openrouter: 'OpenRouter',
       bedrock: 'AWS Bedrock',
     };
@@ -1069,7 +1069,7 @@ function buildHtml(): string {
       section.appendChild(heading);
 
       const vendors = sortByPinned(
-        Object.keys(_state.cloudRegistry).concat(Object.keys(CATALOG_VENDOR_DISPLAY_NAMES)),
+        Object.keys(_state.cloudRegistry).concat(Object.keys(AGGREGATOR_VENDOR_DISPLAY_NAMES)),
         _state.pinnedCloudVendors,
         v => v,
       );
@@ -1080,7 +1080,7 @@ function buildHtml(): string {
           section.appendChild(document.createElement('hr')).className = 'pin-divider';
         }
 
-        const displayName = CATALOG_VENDOR_DISPLAY_NAMES[vendor] || _state.cloudRegistry[vendor].display_name;
+        const displayName = AGGREGATOR_VENDOR_DISPLAY_NAMES[vendor] || _state.cloudRegistry[vendor].display_name;
         const isActive = _state.activeCloudVendor === vendor;
 
         const card = document.createElement('div');
@@ -1301,12 +1301,12 @@ function buildHtml(): string {
     function renderCloudModelSection(footer) {
       const vendor = _state.activeCloudVendor;
       if (!vendor) { return; }
-      // The aggregators have no compiled-in registry entry, so their models
-      // come from the fetched catalog instead; a vendor that is in neither is
-      // a not-yet-supported one with nothing to pick.
-      const isCatalogVendor = Boolean(CATALOG_VENDOR_DISPLAY_NAMES[vendor]);
+      // The aggregators (OpenRouter, Bedrock) have no cloudRegistry entry, so
+      // their models come from their own fetched catalog instead; a vendor
+      // that is in neither is a not-yet-supported one with nothing to pick.
+      const isAggregator = Boolean(AGGREGATOR_VENDOR_DISPLAY_NAMES[vendor]);
       const info = _state.cloudRegistry[vendor];
-      if (!isCatalogVendor && !info) { return; }
+      if (!isAggregator && !info) { return; }
 
       footer.appendChild(document.createElement('hr'));
 
@@ -1345,7 +1345,7 @@ function buildHtml(): string {
         return;
       }
 
-      const options = isCatalogVendor
+      const options = isAggregator
         ? _state.cloudCatalogOptions
         : (info.models || []).map(m => ({ id: m.model_id, name: m.name }));
       const placeholderNoun = vendor === 'bedrock' ? 'models and inference profiles' : 'models';
@@ -1353,7 +1353,7 @@ function buildHtml(): string {
       const perTier = _state.cloudModels[vendor] || {};
 
       function makePicker(slot, modelId, onSelect) {
-        return isCatalogVendor
+        return isAggregator
           ? makeCatalogPicker(vendor + '|' + slot, modelId || '', options, placeholderNoun, hasKey, onSelect)
           : makeModelSelect(options, modelId || '', onSelect);
       }
@@ -1374,11 +1374,12 @@ function buildHtml(): string {
         tierLabel.textContent = EFFORT_LABELS[effort];
         row.appendChild(tierLabel);
 
-        // A stored pick the catalog no longer lists resolves server-side to the
-        // tier's catalog default (kodo/doc/CLOUD_CATALOG.md D2), so show that.
-        const tierDefaults = (!isCatalogVendor && info.tier_defaults) || {};
+        // On a direct vendor (not an aggregator), a stored pick the catalog no
+        // longer lists resolves server-side to the tier's catalog default
+        // (kodo/doc/CLOUD_CATALOG.md D2), so show that.
+        const tierDefaults = (!isAggregator && info.tier_defaults) || {};
         const stored = perTier[effort];
-        const tierModel = isCatalogVendor || options.some(m => m.id === stored) ? stored : tierDefaults[effort];
+        const tierModel = isAggregator || options.some(m => m.id === stored) ? stored : tierDefaults[effort];
         row.appendChild(makePicker(effort, tierModel, model_id => {
           vsc.postMessage({ type: 'set_cloud_model', vendor, effort, model_id });
         }));

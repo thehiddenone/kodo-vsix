@@ -54,13 +54,15 @@ export function formatModelPrice(pricing: CloudModelPricing | null | undefined):
 
 /** 128000 -> "128K", 1000000 -> "1M", 8192 -> "8.2K". */
 export function formatTokenCount(tokens: number): string {
-  if (tokens >= 1_000_000) {
-    return `${trimZero((tokens / 1_000_000).toFixed(1))}M`;
+  if (tokens < 1_000) {
+    return String(tokens);
   }
-  if (tokens >= 1_000) {
-    return `${trimZero((tokens / 1_000).toFixed(1))}K`;
+  // Decide on the rounded value, so 999_999 reads "1M" rather than "1000K".
+  const thousands = (tokens / 1_000).toFixed(1);
+  if (Number(thousands) < 1_000) {
+    return `${trimZero(thousands)}K`;
   }
-  return String(tokens);
+  return `${trimZero((tokens / 1_000_000).toFixed(1))}M`;
 }
 
 function trimZero(text: string): string {
@@ -71,6 +73,13 @@ function trimZero(text: string): string {
 export function formatMaxOutput(model: CloudModelInfo): string | null {
   const tokens = model.max_output_tokens ?? 0;
   return tokens > 0 ? `Max output ${formatTokenCount(tokens)} tokens` : null;
+}
+
+/** A model's price and output-limit facts joined into one detail line, or
+ *  `null` when the server sent neither. */
+export function modelFactsText(model: CloudModelInfo): string | null {
+  const facts = [formatModelPrice(model.pricing), formatMaxOutput(model)].filter((f): f is string => f !== null);
+  return facts.length ? facts.join(' · ') : null;
 }
 
 /**
