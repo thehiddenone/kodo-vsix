@@ -1,7 +1,8 @@
 import * as assert from 'assert';
 
 import { coerceThinkingFamily } from '../llm-registry-types';
-import { THINKING_GLYPH, tierDesc, tierLabel, tierName } from '../webview/sessionParamLabels';
+import type { ThinkingFamily } from '../llm-registry-types';
+import { THINKING_CAVEAT, THINKING_GLYPH, tierDesc, tierLabel, tierName } from '../webview/sessionParamLabels';
 
 // Inkling 2 Mini's thinking family (kodo/doc/LLM_REGISTRY.md §4.5): the tiers
 // the server sends for it, lowest first, and the names the popup shows.
@@ -29,4 +30,36 @@ suite('thinking labels — inkling_reasoning_effort', () => {
   test('the top tier reuses the existing Max glyph', () => {
     assert.strictEqual(THINKING_GLYPH[tierName('inkling_reasoning_effort', 'max')], THINKING_GLYPH.Max);
   });
+});
+
+// The cloud families' tiers as kodo's server sends them in `thinking_families`
+// (each catalog vendor's `_catalog_table.py` THINKING_FAMILY, and
+// kodo/llms/_cloud_thinking.py for OpenRouter and Bedrock), lowest first.
+const CLOUD_FAMILY_TIERS: Array<[ThinkingFamily, string[]]> = [
+  ['anthropic_effort', ['low', 'medium', 'high', 'xhigh', 'max']],
+  ['openai_reasoning_effort', ['low', 'medium', 'high', 'xhigh', 'max']],
+  ['meta_reasoning_effort', ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']],
+  ['google_thinking_level', ['minimal', 'low', 'medium', 'high', 'xhigh']],
+  ['alibaba_reasoning_effort', ['low', 'medium', 'high', 'xhigh']],
+  ['deepseek_reasoning_effort', ['low', 'high', 'max']],
+  ['kimi_reasoning_effort', ['low', 'high', 'max']],
+  ['openrouter_reasoning_effort', ['low', 'medium', 'high', 'max']],
+  ['bedrock_effort', ['low', 'medium', 'high', 'xhigh', 'max']],
+];
+
+suite('thinking labels — cloud families', () => {
+  for (const [family, tiers] of CLOUD_FAMILY_TIERS) {
+    test(`${family}: every tier has its own name, a glyph and a description`, () => {
+      const names = tiers.map((tier) => tierName(family, tier));
+      assert.strictEqual(new Set(names).size, names.length, `${family} names collide: ${names.join(', ')}`);
+      for (const [i, tier] of tiers.entries()) {
+        assert.ok(THINKING_GLYPH[names[i]], `${family}/${tier}: no glyph for ${names[i]}`);
+        assert.notStrictEqual(tierDesc(family, tier), '', `${family}/${tier}`);
+      }
+    });
+
+    test(`${family}: the tooltip says the tier does not reach every model`, () => {
+      assert.notStrictEqual((THINKING_CAVEAT[family] ?? '').trim(), '', family);
+    });
+  }
 });

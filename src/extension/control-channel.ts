@@ -1,6 +1,7 @@
 /**
  * Inbound dispatcher for the session-less control WebSocket: `hello.ack`
- * (window-global LLM/registry state), llama.cpp events, local-LLM registry
+ * (window-global LLM/registry state), `config.reload.ack` (the cloud registry
+ * under the reloaded settings), llama.cpp events, local-LLM registry
  * events, and HuggingFace-token requests/revokes. The outbound half
  * (`sendControl`/`sendControlAwait`) lives in `control-send.ts`, imported
  * from here rather than the other way around.
@@ -13,7 +14,7 @@ import * as hfTokens from '../hf-tokens';
 import { KodoSettingsPanel } from '../settings-panel/panel';
 import type { BedrockModelInfo, CloudRegistry, OpenRouterModelInfo } from '../llm-registry-types';
 import { maybeRefreshBedrockCatalog, pruneMissingCloudKeys, pushCloudAiSettingsState } from './cloud-ai-settings';
-import { refreshStaleCloudCatalogs } from './cloud-catalog';
+import { applyReloadedCloudRegistry, refreshStaleCloudCatalogs } from './cloud-catalog';
 import { sendControl } from './control-send';
 import { resumePendingCreateProjectPrompt } from './create-project';
 import { applyLlamaState, onLlamaProgress } from './llamacpp';
@@ -159,6 +160,16 @@ export async function handleControlEnvelope(env: Envelope): Promise<void> {
     // workspace — see create-project.ts's `promptOpenWorkspaceForNewProject`/
     // `promptReconnectForCreateProject`.
     void resumePendingCreateProjectPrompt();
+    return;
+  }
+
+  // `config.reload` is sent fire-and-forget after every settings write; its
+  // ack carries the cloud registry recomputed under the reloaded settings
+  // (WS_PROTOCOL.md §7.5) — an older server sends none.
+  if (env.kind === 'response' && evtType === 'config.reload.ack') {
+    if (env.payload.cloud_registry && typeof env.payload.cloud_registry === 'object') {
+      applyReloadedCloudRegistry(env.payload.cloud_registry as CloudRegistry);
+    }
     return;
   }
 

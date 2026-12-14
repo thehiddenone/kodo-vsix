@@ -17,7 +17,7 @@ import * as cloudCredentials from '../cloud-credentials';
 import { CATALOG_SWEEP_INTERVAL_SECONDS } from '../cloud-catalog-policy';
 import { CloudCatalogRefresher } from '../cloud-catalog-refresher';
 import type { CloudCatalogRefreshResult } from '../cloud-catalog-refresher';
-import type { CloudVendorInfo } from '../llm-registry-types';
+import type { CloudRegistry, CloudVendorInfo } from '../llm-registry-types';
 import { pushCloudAiSettingsState } from './cloud-ai-settings';
 import { sendControlAwait } from './control-send';
 import { state } from './state';
@@ -31,6 +31,18 @@ const REFRESH_TIMEOUT_MS = 40_000;
  *  its models or reads its tier defaults. */
 function applyVendorRegistry(vendor: string, info: CloudVendorInfo): void {
   state.cloudRegistryState = { ...state.cloudRegistryState, [vendor]: info };
+  state.sidebarProvider?.update({ cloudRegistry: state.cloudRegistryState });
+  pushCloudAiSettingsState();
+}
+
+/**
+ * Adopt the whole `cloud_registry` a `config.reload.ack` carries (kodo/doc/
+ * WS_PROTOCOL.md §7.5) and show it everywhere. A setting can move a vendor's
+ * `tier_defaults` (Meta's `meta_contributor_tier`), so the reloaded registry
+ * replaces this window's copy rather than waiting for the next `hello.ack`.
+ */
+export function applyReloadedCloudRegistry(registry: CloudRegistry): void {
+  state.cloudRegistryState = registry;
   state.sidebarProvider?.update({ cloudRegistry: state.cloudRegistryState });
   pushCloudAiSettingsState();
 }

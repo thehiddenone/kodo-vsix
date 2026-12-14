@@ -23,8 +23,8 @@ import {
 /**
  * The note printed under the Thinking heading: the unavailability line when the
  * group has no rows to offer, otherwise the family-wide caveat for the families
- * whose selected tier does not reach every model the vendor serves (OpenRouter,
- * Kimi, Bedrock). Empty string means no note.
+ * whose selected tier does not reach every model the vendor serves (every
+ * cloud vendor). Empty string means no note.
  *
  * It is keyed on whether any row was actually built, not merely on
  * `family === null`: a known family that arrives with an empty tier list would

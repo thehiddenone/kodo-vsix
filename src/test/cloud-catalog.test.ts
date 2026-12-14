@@ -4,6 +4,7 @@ import {
   CATALOG_TTL_SECONDS,
   CATALOG_VENDORS,
   catalogResolvesUnlistedPicks,
+  cloudPickDisplay,
   isCatalogStale,
   mergeCloudModels,
   storedCloudTiers,
@@ -16,10 +17,14 @@ import {
   formatModelPrice,
   formatRelativeTime,
   formatTokenCount,
+  isDeprecatedPick,
   modelFactsText,
+  modelOptions,
+  openRouterModelFactsText,
   selectedTierModel,
+  selectedUniformModel,
 } from '../settings-webview/cloudCatalog';
-import type { CloudVendorRegistryInfo } from '../settings-webview/types';
+import type { CloudVendorRegistryInfo, OpenRouterModelInfo } from '../settings-webview/types';
 
 const NOW = 1_765_650_000;
 
@@ -213,5 +218,108 @@ suite('Cloud catalog display text', () => {
     assert.strictEqual(selectedTierModel(info, 'high', 'retired-model'), 'big');
     assert.strictEqual(selectedTierModel(info, 'high', undefined), 'big');
     assert.strictEqual(selectedTierModel({ ...info, tier_defaults: {} }, 'high', 'retired-model'), 'small');
+  });
+});
+
+suite('Deprecated stored picks', () => {
+  const info = vendorInfo({ deprecated_model_ids: ['old'] });
+  const VISIBLE = [{ id: 'small', name: 'Small' }, { id: 'big', name: 'Big' }];
+
+  test('a deprecated pick is shown as itself, labelled deprecated, in the sidebar', () => {
+    assert.deepStrictEqual(cloudPickDisplay(info, 'old', 'big'), {
+      modelId: 'old',
+      options: [...VISIBLE, { id: 'old', name: 'old (deprecated)' }],
+    });
+  });
+
+  test('a pick in neither list shows the tier default in the sidebar', () => {
+    assert.deepStrictEqual(cloudPickDisplay(info, 'gone', 'big'), { modelId: 'big', options: VISIBLE });
+  });
+
+  test('a listed pick is shown as-is in the sidebar, with no extra option', () => {
+    assert.deepStrictEqual(cloudPickDisplay(info, 'small', 'big'), { modelId: 'small', options: VISIBLE });
+  });
+
+  test('the sidebar falls back to the first model, or nothing for an empty catalog', () => {
+    assert.strictEqual(cloudPickDisplay(info, 'gone', undefined).modelId, 'small');
+    assert.strictEqual(cloudPickDisplay(info, null, 'gone').modelId, 'small');
+    assert.deepStrictEqual(cloudPickDisplay({ ...info, models: [] }, 'gone', 'big'), { modelId: '', options: [] });
+  });
+
+  test('a server without deprecated ids shows the tier default in the sidebar', () => {
+    assert.strictEqual(cloudPickDisplay(vendorInfo(), 'old', 'big').modelId, 'big');
+  });
+
+  test('the vendor tab selects a deprecated pick and offers it as a labelled option', () => {
+    const current = selectedTierModel(info, 'high', 'old');
+    assert.strictEqual(current, 'old');
+    assert.strictEqual(isDeprecatedPick(info, current), true);
+    assert.deepStrictEqual(modelOptions(info, current), [...VISIBLE, { id: 'old', name: 'old (deprecated)' }]);
+  });
+
+  test('the vendor tab shows the tier default for a pick in neither list', () => {
+    const current = selectedTierModel(info, 'high', 'gone');
+    assert.strictEqual(current, 'big');
+    assert.strictEqual(isDeprecatedPick(info, current), false);
+    assert.deepStrictEqual(modelOptions(info, current), VISIBLE);
+  });
+
+  test('the uniform picker keeps a deprecated pick and drops a gone one', () => {
+    assert.strictEqual(selectedUniformModel(info, 'old'), 'old');
+    assert.strictEqual(selectedUniformModel(info, 'gone'), 'small');
+    assert.strictEqual(selectedUniformModel(info, null), 'small');
+    assert.strictEqual(selectedUniformModel(info, 'big'), 'big');
+  });
+});
+
+function openRouterModel(overrides: Partial<OpenRouterModelInfo> = {}): OpenRouterModelInfo {
+  return {
+    id: 'vendor/model',
+    name: 'Vendor: Model',
+    context_length: 1_000_000,
+    price_prompt: 0.000002,
+    price_completion: 0.00001,
+    price_cache_read: 0,
+    price_cache_write: 0,
+    supports_reasoning: true,
+    ...overrides,
+  };
+}
+
+suite('OpenRouter model facts', () => {
+  test('output limit, listed efforts and the default', () => {
+    const model = openRouterModel({
+      max_completion_tokens: 128_000,
+      reasoning_efforts: ['none', 'low', 'medium', 'high'],
+      reasoning_default: 'medium',
+      reasoning_mandatory: false,
+      alias_target: '',
+    });
+    assert.strictEqual(openRouterModelFactsText(model), 'Max output 128K tokens · Reasoning: none, low, medium, high (default medium)');
+  });
+
+  test('a model that always reasons', () => {
+    const model = openRouterModel({ reasoning_efforts: ['low', 'high'], reasoning_mandatory: true });
+    assert.strictEqual(openRouterModelFactsText(model), 'Always reasons: low, high');
+  });
+
+  test('every effort, and no effort choice', () => {
+    assert.strictEqual(openRouterModelFactsText(openRouterModel({ reasoning_efforts: null })), 'Reasoning: any effort');
+    assert.strictEqual(openRouterModelFactsText(openRouterModel({ reasoning_efforts: [] })), 'Reasoning: no effort choice');
+  });
+
+  test('a model without reasoning', () => {
+    const model = openRouterModel({ supports_reasoning: false, reasoning_efforts: [], max_completion_tokens: 0 });
+    assert.strictEqual(openRouterModelFactsText(model), 'No reasoning');
+  });
+
+  test('an alias names its target first', () => {
+    const model = openRouterModel({ alias_target: 'vendor/model-5', reasoning_efforts: null, max_completion_tokens: 64_000 });
+    assert.strictEqual(openRouterModelFactsText(model), 'Alias of vendor/model-5 · Max output 64K tokens · Reasoning: any effort');
+  });
+
+  test('an older server without the new fields still says whether the model reasons', () => {
+    assert.strictEqual(openRouterModelFactsText(openRouterModel()), 'Reasoning');
+    assert.strictEqual(openRouterModelFactsText(openRouterModel({ supports_reasoning: false })), 'No reasoning');
   });
 });

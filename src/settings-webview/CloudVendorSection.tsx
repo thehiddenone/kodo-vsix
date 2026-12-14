@@ -1,7 +1,16 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CUSTOM_PROFILE_VALUE, DEFAULT_CHAIN_VALUE, selectedProfileValue } from './bedrockProfile';
-import { catalogStatusText, modelFactsText, selectedTierModel } from './cloudCatalog';
+import {
+  DEPRECATED_PICK_NOTE,
+  catalogStatusText,
+  isDeprecatedPick,
+  modelFactsText,
+  modelOptions,
+  openRouterModelFactsText,
+  selectedTierModel,
+  selectedUniformModel,
+} from './cloudCatalog';
 import { BEDROCK_REGIONS, CLOUD_VENDORS, EFFORT_EXAMPLES, EFFORT_LABELS, EFFORT_LEVELS } from './types';
 import type { ApiKeyEntry, BedrockModelInfo, BedrockTokenStatus, CloudRegistry, CloudUniformEntry, CloudVendorRegistryInfo, EffortLevel, OpenRouterModelInfo } from './types';
 import { vscode } from './vscode';
@@ -73,11 +82,16 @@ function EffortSection({ vendor, info, effort, modelId, disabled }: {
           type: 'set_cloud_model', vendor, effort, model_id: (e.target as HTMLSelectElement).value,
         })}
       >
-        {info.models.map((model) => <option key={model.model_id} value={model.model_id}>{model.name}</option>)}
+        {modelOptions(info, current).map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
       </select>
       {disabled ? (
         <div className="model-detail">
           <span className="model-recommendation">Locked to the shortcut model while "use one model for all effort levels" is on.</span>
+        </div>
+      ) : isDeprecatedPick(info, current) && !selected ? (
+        <div className="model-detail">
+          <span className="model-name">{current}</span>
+          <span className="model-recommendation">{DEPRECATED_PICK_NOTE}</span>
         </div>
       ) : selected && (
         <div className="model-detail">
@@ -142,9 +156,9 @@ function UniformModelSelect({ info, modelId, onSelect }: {
   modelId: string | null;
   onSelect: (modelId: string) => void;
 }) {
-  const current = modelId && info.models.some((m) => m.model_id === modelId) ? modelId : info.models[0]?.model_id;
+  const current = selectedUniformModel(info, modelId);
   const selected = info.models.find((m) => m.model_id === current);
-  const facts = selected ? modelFactsText(selected) : null;
+  const facts = selected ? modelFactsText(selected) : isDeprecatedPick(info, current) ? DEPRECATED_PICK_NOTE : null;
   return (
     <div>
       <select
@@ -152,7 +166,7 @@ function UniformModelSelect({ info, modelId, onSelect }: {
         value={current}
         onChange={(e) => onSelect((e.target as HTMLSelectElement).value)}
       >
-        {info.models.map((model) => <option key={model.model_id} value={model.model_id}>{model.name}</option>)}
+        {modelOptions(info, current).map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
       </select>
       {facts && (
         <div className="model-detail">
@@ -209,8 +223,10 @@ function MetaContributorSection({ enabled, onChange }: {
       <div className="section-heading">Contributor tier</div>
       <p className="intro-text">
         Meta offers a heavily discounted "contributor" tier in exchange for permission to use your prompts
-        and completions to train future Meta models. Off by default — your traffic is never used for
-        training unless you turn this on.
+        and completions to train future Meta models. It applies only to the models Meta offers a
+        contributor variant of; every other Meta model keeps running at standard prices. While it is on,
+        each effort level you have not picked a model for defaults to a contributor model. Off by
+        default — your traffic is never used for training unless you turn this on.
       </p>
       <label className="checkbox-row">
         <input
@@ -393,9 +409,23 @@ function CatalogModelPicker({ modelId, options, disabled, placeholderNoun, hasKe
   );
 }
 
-function OpenRouterEffortSection({ effort, modelId, options, autoMode, uniformEnabled, hasKey, onSelect }: {
+/** The detail line under an OpenRouter picker (alias, output limit,
+ *  reasoning support), in the same `.model-detail` slot the catalog vendors'
+ *  pickers use; nothing when the pick is not in the catalog. */
+function OpenRouterModelFacts({ catalog, modelId }: { catalog: OpenRouterModelInfo[]; modelId: string }) {
+  const model = catalog.find((m) => m.id === modelId);
+  const facts = model ? openRouterModelFactsText(model) : null;
+  return facts ? (
+    <div className="model-detail">
+      <span className="model-recommendation">{facts}</span>
+    </div>
+  ) : null;
+}
+
+function OpenRouterEffortSection({ effort, modelId, catalog, options, autoMode, uniformEnabled, hasKey, onSelect }: {
   effort: EffortLevel;
   modelId: string | undefined;
+  catalog: OpenRouterModelInfo[];
   options: PickerOption[];
   autoMode: boolean;
   /** The "use one model for all effort levels" shortcut (see
@@ -406,19 +436,20 @@ function OpenRouterEffortSection({ effort, modelId, options, autoMode, uniformEn
   onSelect: (modelId: string) => void;
 }) {
   const locked = autoMode || uniformEnabled;
+  const current = modelId || OPENROUTER_AUTO_MODEL_ID;
   return (
     <div>
       <div className="effort-title">{EFFORT_LABELS[effort]}</div>
       <div className="effort-example">{EFFORT_EXAMPLES[effort]}</div>
       <CatalogModelPicker
-        modelId={modelId || OPENROUTER_AUTO_MODEL_ID}
+        modelId={current}
         options={options}
         disabled={locked}
         placeholderNoun="models"
         hasKey={hasKey}
         onSelect={onSelect}
       />
-      {locked && (
+      {locked ? (
         <div className="model-detail">
           <span className="model-recommendation">
             {autoMode
@@ -426,6 +457,8 @@ function OpenRouterEffortSection({ effort, modelId, options, autoMode, uniformEn
               : 'Locked to the shortcut model while "use one model for all effort levels" is on.'}
           </span>
         </div>
+      ) : (
+        <OpenRouterModelFacts catalog={catalog} modelId={current} />
       )}
     </div>
   );
@@ -496,14 +529,17 @@ function OpenRouterVendorPanel({
         checkboxDisabled={autoMode}
         lockedNote='Turn off Auto mode above to use one specific model for every effort level instead.'
         picker={(
-          <CatalogModelPicker
-            modelId={cloudUniform.modelId || ''}
-            options={pickerOptions}
-            disabled={false}
-            placeholderNoun="models"
-            hasKey={keys.length > 0}
-            onSelect={onSetCloudUniformModel}
-          />
+          <div>
+            <CatalogModelPicker
+              modelId={cloudUniform.modelId || ''}
+              options={pickerOptions}
+              disabled={false}
+              placeholderNoun="models"
+              hasKey={keys.length > 0}
+              onSelect={onSetCloudUniformModel}
+            />
+            <OpenRouterModelFacts catalog={catalog} modelId={cloudUniform.modelId || ''} />
+          </div>
         )}
         onToggle={onSetCloudUniformEnabled}
       />
@@ -513,6 +549,7 @@ function OpenRouterVendorPanel({
           <OpenRouterEffortSection
             effort={effort}
             modelId={modelsByVendor[effort]}
+            catalog={catalog}
             options={pickerOptions}
             autoMode={autoMode}
             uniformEnabled={cloudUniform.enabled}

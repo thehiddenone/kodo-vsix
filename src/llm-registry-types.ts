@@ -50,6 +50,11 @@ export interface CloudVendorInfo {
   refresh_error?: string | null;
   /** Each effort tier's default model, used for tiers settings.json leaves unset. */
   tier_defaults?: CloudTierDefaults;
+  /** The vendor's deprecated catalog models, in catalog order: hidden from
+   *  `models` (and so from every picker), yet a stored pick of one still runs
+   *  as-is. A stored pick in neither list is gone and runs the tier default
+   *  instead (kodo/doc/CLOUD_CATALOG.md §10). Absent from an older server. */
+  deprecated_model_ids?: string[];
 }
 
 /** Vendor key (e.g. "anthropic") -> that vendor's catalog (fetched from the
@@ -66,7 +71,9 @@ export type CloudRegistry = Record<string, CloudVendorInfo>;
 export interface OpenRouterModelInfo {
   id: string;
   name: string;
-  /** Maximum input context in tokens; `0` if unknown. */
+  /** OpenRouter's listed input window in tokens; `0` if unknown. For a
+   *  router (`openrouter/auto`, `openrouter/free`, …) the largest window of
+   *  any model it may pick, an upper bound; an alias lists its target's. */
   context_length: number;
   /** USD per token. `openrouter/auto`'s own entry reports `-1` for
    *  `price_prompt`/`price_completion` — a sentinel meaning "depends on
@@ -76,6 +83,21 @@ export interface OpenRouterModelInfo {
   price_cache_read: number;
   price_cache_write: number;
   supports_reasoning: boolean;
+  /** The top provider's longest response in tokens; `0` = unknown. This and
+   *  the fields below are absent from an older server, which reads as the
+   *  value each one documents for "unknown". */
+  max_completion_tokens?: number;
+  /** The `reasoning.effort` values the model accepts, lowest first, in
+   *  OpenRouter's vocabulary (`none`…`max`; `none` = reasoning can be turned
+   *  off). `null` = every value (also the routers); `[]` = no effort choice. */
+  reasoning_efforts?: string[] | null;
+  /** The model's own default effort; `''` = none listed. */
+  reasoning_default?: string;
+  /** `true` = the model always reasons and cannot turn it off. */
+  reasoning_mandatory?: boolean;
+  /** The id an alias such as `~anthropic/claude-sonnet-latest` resolves to;
+   *  `''` for a regular model. */
+  alias_target?: string;
 }
 
 /** What the settings panel shows about the AWS Bedrock token in SecretStorage.
@@ -588,8 +610,8 @@ export function localLaunchWarnings(
  * real local registry entry). They are separate families rather than one
  * shared cloud family because each vendor's tier list is its own API's
  * vocabulary, not a normalised kōdo scale: Google's ladder has no `max`,
- * DeepSeek's and Kimi's have no `medium`, Alibaba's jumps `medium` → `xhigh`,
- * Meta's has a `minimal` and no `max`. The tier the user sees is always
+ * DeepSeek's and Kimi's have no `medium`, Alibaba's has no `minimal` or
+ * `max`, Meta's runs from `minimal` to `max`. The tier the user sees is always
  * exactly the value the backend sends, which is also why each family needs
  * its own tooltip table in `webview/sessionParamLabels.ts` (`ModeControls.tsx`
  * only imports it).

@@ -126,56 +126,59 @@ const _MUSE_GLIMMER_THINKING_DESC: Record<string, string> = {
 
 const _OPENROUTER_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. The smallest reasoning effort — fastest and cheapest replies.',
-  medium: "Thinking: Medium. OpenRouter's own default reasoning effort — balances speed and depth.",
+  medium: 'Thinking: Medium. A moderate reasoning effort — balances speed and depth.',
   high: 'Thinking: High. A large reasoning effort — more careful deliberation on demanding problems, at the cost of speed and tokens.',
   max: 'Thinking: Max. The largest reasoning effort — reserved for the hardest problems, where speed and cost matter least.',
 };
 
 const _ANTHROPIC_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. Most efficient — significant token savings, fewer tool calls, some capability reduction. Best for simple, scoped tasks.',
-  medium: 'Thinking: Medium. A balanced step down from the default — solid results at moderate token spend.',
-  high: "Thinking: High. Claude's own default — complex reasoning and difficult coding, where quality matters more than speed or cost.",
+  medium: 'Thinking: Medium. A balanced step down from High — solid results at moderate token spend. Some Claude models use it as their own default.',
+  high: 'Thinking: High. The default on most Claude models — complex reasoning and difficult coding, where quality matters more than speed or cost.',
   xhigh: 'Thinking: Extra high. Extended capability for long-horizon coding and agentic work — expect meaningfully higher token usage than High.',
   max: 'Thinking: Max. Absolute maximum capability, no constraints on token spending. Reserve for genuinely frontier problems.',
 };
 
 const _OPENAI_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. Minimal reasoning before answering — fastest and cheapest replies.',
-  medium: "Thinking: Medium. GPT-5.6's own default reasoning effort — balances speed and depth.",
+  medium: "Thinking: Medium. OpenAI's documented default reasoning effort for most GPT models — balances speed and depth.",
   high: 'Thinking: High. More careful deliberation on demanding problems, at the cost of speed.',
   xhigh: 'Thinking: Extra high. Extended reasoning for long-running coding and agentic tasks.',
   max: 'Thinking: Max. The largest reasoning effort — for the hardest problems, where speed and cost matter least.',
 };
 
 const _META_THINKING_DESC: Record<string, string> = {
-  minimal: 'Thinking: Minimal. The smallest reasoning effort Muse Spark accepts — fastest replies, most likely to miss subtlety.',
+  minimal: "Thinking: Minimal. The smallest reasoning effort Meta's models accept — fastest replies, most likely to miss subtlety.",
   low: 'Thinking: Low. A small reasoning effort — quick replies with a bit of deliberation.',
   medium: 'Thinking: Medium. A moderate reasoning effort — balances speed and depth for everyday tasks.',
-  high: 'Thinking: High. More careful deliberation on demanding problems, at the cost of speed.',
-  xhigh: 'Thinking: Extra high. The largest reasoning effort Muse Spark accepts — for long-horizon agentic work.',
+  high: 'Thinking: High. Careful deliberation on demanding problems, at the cost of speed — the level a Meta session starts at.',
+  xhigh: 'Thinking: Extra high. Deeper reasoning for long-horizon agentic work, at a real cost in speed and tokens.',
+  max: 'Thinking: Max. Extended reasoning beyond Extra high — for the hardest problems, where speed and cost matter least.',
 };
 
 const _GOOGLE_THINKING_DESC: Record<string, string> = {
-  minimal: "Thinking: Minimal. The least thinking Gemini will do — fastest replies. (Gemini's reasoning cannot be switched off entirely.)",
+  minimal: 'Thinking: Minimal. The least thinking Gemini will do — fastest replies.',
   low: 'Thinking: Low. A small thinking budget — quick replies with a bit of deliberation.',
-  medium: "Thinking: Medium. Gemini's own default thinking level — balances speed and depth.",
-  high: 'Thinking: High. The deepest thinking Gemini offers — more careful deliberation, at the cost of speed and tokens.',
+  medium: 'Thinking: Medium. A moderate thinking level — balances speed and depth. The level a Google session starts at.',
+  high: 'Thinking: High. Careful deliberation on demanding problems, at the cost of speed and tokens.',
+  xhigh: 'Thinking: Extra high. The deepest thinking Gemini offers, on the models that support it.',
 };
 
 const _ALIBABA_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. A small reasoning effort — fastest and cheapest replies.',
   medium: 'Thinking: Medium. A moderate reasoning effort — balances speed and depth for everyday tasks.',
-  xhigh: "Thinking: High. Qwen's own default — thorough analysis for demanding problems, at the cost of speed and tokens.",
+  high: 'Thinking: High. Careful reasoning for demanding tasks — the level an Alibaba session starts at.',
+  xhigh: 'Thinking: Extra high. The deepest reasoning Qwen offers — for complex problems where quality matters most, at the cost of speed and tokens.',
 };
 
 const _DEEPSEEK_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. A small reasoning effort — fastest and cheapest replies.',
   high: "Thinking: Medium. DeepSeek's own default reasoning effort — thorough deliberation on demanding problems.",
-  max: 'Thinking: High. A distinct extended thinking mode, not just more of the same — DeepSeek recommends it for demanding agent work, at a real cost in tokens.',
+  max: 'Thinking: High. A distinct extended thinking mode, not just more of the same — DeepSeek recommends it "for more complex scenarios", at a real cost in tokens.',
 };
 
 const _KIMI_THINKING_DESC: Record<string, string> = {
-  low: 'Thinking: Low. A small reasoning effort — the one to pick when K3 is reasoning for too long.',
+  low: 'Thinking: Low. A small reasoning effort — the one to pick when Kimi is reasoning for too long.',
   high: 'Thinking: Medium. A large reasoning effort — careful deliberation on demanding problems, at the cost of speed.',
   max: "Thinking: High. Kimi's own default — the deepest reasoning, for the hardest problems.",
 };
@@ -190,21 +193,25 @@ const _BEDROCK_THINKING_DESC: Record<string, string> = {
 
 /** Appended to every OpenRouter tier tooltip: unlike the two local families
  *  (where the family *is* the model's own mechanism), this one setting rides
- *  every model OpenRouter can route to, and the ones that don't support
- *  reasoning are documented to ignore the parameter silently — which is also
- *  why the control stays enabled for the whole vendor rather than tracking a
- *  per-model capability (kodo/doc/LLM_REGISTRY.md §3a). Especially relevant
- *  under Auto mode, where the routed model isn't known until the request. */
-const _OPENROUTER_THINKING_CAVEAT = "\nModels that don't support reasoning ignore this.";
+ *  every model OpenRouter can route to. The server clamps the session tier to
+ *  each model's own listed efforts (`reasoning_efforts` in the
+ *  `openrouter_catalog`: the highest listed effort below the tier, else the
+ *  lowest above it) and sends none to a model without reasoning — which is
+ *  also why the control stays enabled for the whole vendor rather than
+ *  tracking a per-model capability (kodo/doc/LLM_REGISTRY.md §3a). Especially
+ *  relevant under Auto mode, where the routed model isn't known until the
+ *  request. */
+const _OPENROUTER_THINKING_CAVEAT = '\nModels without reasoning get no effort; others get the nearest effort they support.';
 
-/** Appended to every Kimi tier tooltip. Kimi K3 takes a graded reasoning
- *  effort; Kimi K2.7 Code accepts no effort parameter at all (its thinking is
- *  permanently on at one fixed level), so on that model the tier is silently
- *  dropped. The tier set is vendor-scoped, not per-model — a session talks to
- *  both models in one turn, one per capability tier — so the caveat lives in
- *  the tooltip rather than in a disabled control (kodo/doc/LLM_REGISTRY.md
- *  §4.5a). */
-const _KIMI_THINKING_CAVEAT = '\nKimi K2.7 Code always thinks at its own fixed level and ignores this.';
+/** Appended to every tier tooltip of the seven catalog vendors (Anthropic,
+ *  OpenAI, Meta, Google, Alibaba, DeepSeek, Kimi). The tier set is
+ *  vendor-scoped, not per-model — a session talks to several of a vendor's
+ *  models in one turn, one per capability tier — while each model accepts its
+ *  own subset: the server clamps the session tier to the model's catalog
+ *  `thinking_tiers` and sends none to a model that takes no tier
+ *  (kodo/doc/CLOUD_CATALOG.md; `CloudCatalogView.request_tier`). Which model
+ *  accepts what comes from the fetched catalog, so the caveat names no model. */
+const _CATALOG_THINKING_CAVEAT = '\nEach model uses the nearest level it supports; a model without levels ignores this.';
 
 /** Appended to every AWS Bedrock tier tooltip. Bedrock has no unified
  *  reasoning parameter of its own: per-model settings are passthrough and
@@ -218,8 +225,14 @@ const _BEDROCK_THINKING_CAVEAT = '\nOnly Claude models on Bedrock use this; othe
  *  families where the selected tier does not reach every model the vendor
  *  serves. Absent means no caveat. */
 export const THINKING_CAVEAT: Partial<Record<ThinkingFamily, string>> = {
+  anthropic_effort: _CATALOG_THINKING_CAVEAT,
+  openai_reasoning_effort: _CATALOG_THINKING_CAVEAT,
+  meta_reasoning_effort: _CATALOG_THINKING_CAVEAT,
+  google_thinking_level: _CATALOG_THINKING_CAVEAT,
+  alibaba_reasoning_effort: _CATALOG_THINKING_CAVEAT,
+  deepseek_reasoning_effort: _CATALOG_THINKING_CAVEAT,
+  kimi_reasoning_effort: _CATALOG_THINKING_CAVEAT,
   openrouter_reasoning_effort: _OPENROUTER_THINKING_CAVEAT,
-  kimi_reasoning_effort: _KIMI_THINKING_CAVEAT,
   bedrock_effort: _BEDROCK_THINKING_CAVEAT,
 };
 

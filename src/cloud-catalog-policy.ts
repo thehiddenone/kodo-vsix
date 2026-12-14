@@ -1,8 +1,8 @@
 /**
  * Rules for the seven direct cloud vendors' fetched model catalogs
  * (kodo/doc/CLOUD_CATALOG.md §8–§10): which catalogs are due for a
- * `cloud.models.refresh`, and how the per-tier model picks are filled in from
- * a catalog's `tier_defaults`. Pure on purpose: no `vscode` import, so the
+ * `cloud.models.refresh`, how the per-tier model picks are filled in from
+ * a catalog's `tier_defaults`, and which model a picker shows for a pick. Pure on purpose: no `vscode` import, so the
  * rules can be tested on their own. `extension/cloud-catalog.ts` owns the
  * keys, the round trips and the timer.
  *
@@ -10,7 +10,7 @@
  */
 
 import { EFFORT_LEVELS } from './llm-registry-types';
-import type { CloudRegistry } from './llm-registry-types';
+import type { CloudRegistry, CloudVendorInfo } from './llm-registry-types';
 
 /** The vendors whose catalog the server fetches from the vendor's own API.
  *  OpenRouter and AWS Bedrock keep their own catalogs and refresh paths. */
@@ -151,4 +151,37 @@ export function mergeCloudModels(
     }
   }
   return result;
+}
+
+/** One catalog-vendor model picker as the sidebar renders it: the `<option>`s
+ *  to offer and the one selected. */
+export interface CloudPickDisplay {
+  /** The selected model id; `''` when the catalog has no models yet. */
+  modelId: string;
+  options: Array<{ id: string; name: string }>;
+}
+
+/**
+ * What a catalog vendor's picker shows for *pick* (kodo/doc/CLOUD_CATALOG.md
+ * D2, §10) — the model the server runs for it. A pick the catalog lists is
+ * selected as-is. A pick named in `deprecated_model_ids` still runs, so it is
+ * selected too, as an extra option labelled "(deprecated)" since `models`
+ * hides it. Any other pick is gone from the catalog and the server runs
+ * *fallback* (the tier default) instead, so that is selected — or the first
+ * model, when *fallback* is not listed either.
+ */
+export function cloudPickDisplay(
+  info: CloudVendorInfo,
+  pick: string | null | undefined,
+  fallback: string | undefined,
+): CloudPickDisplay {
+  const options = info.models.map((m) => ({ id: m.model_id, name: m.name }));
+  const listed = (id: string | null | undefined): id is string => Boolean(id) && options.some((o) => o.id === id);
+  if (listed(pick)) {
+    return { modelId: pick, options };
+  }
+  if (pick && (info.deprecated_model_ids ?? []).includes(pick)) {
+    return { modelId: pick, options: [...options, { id: pick, name: `${pick} (deprecated)` }] };
+  }
+  return { modelId: listed(fallback) ? fallback : (options[0]?.id ?? ''), options };
 }

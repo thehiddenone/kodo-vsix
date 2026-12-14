@@ -8,7 +8,9 @@ import type {
   LocalRegistryEntry,
   OpenRouterModelInfo,
 } from './llm-registry-types';
-import { localLaunchWarnings } from './llm-registry-types';
+import { EFFORT_LEVELS, localLaunchWarnings } from './llm-registry-types';
+import { cloudPickDisplay } from './cloud-catalog-policy';
+import type { CloudPickDisplay } from './cloud-catalog-policy';
 
 /**
  * One row of the cloud footer's search-as-you-type model picker, normalised
@@ -147,6 +149,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     delete payload.openRouterCatalog;
     delete payload.bedrockCatalog;
     payload.cloudCatalogOptions = this._cloudCatalogOptions(state);
+    payload.cloudPicks = this._cloudPicks(state);
     payload.localWarnings = this._computeLocalWarnings(state);
     this._view?.webview.postMessage(payload);
   }
@@ -169,6 +172,25 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       }));
     }
     return [];
+  }
+
+  // The active catalog vendor's pickers — one per effort tier plus 'uniform'
+  // — as `cloudPickDisplay` resolves them: a deprecated stored pick shows as
+  // itself, a pick gone from the catalog as the tier default the server runs
+  // instead. `{}` for the aggregators, whose pickers search their own catalog.
+  private _cloudPicks(state: SidebarState): Record<string, CloudPickDisplay> {
+    const vendor = state.activeCloudVendor;
+    const info = state.cloudRegistry[vendor];
+    if (!info) {
+      return {};
+    }
+    const perTier = state.cloudModels[vendor] ?? {};
+    const picks: Record<string, CloudPickDisplay> = {};
+    for (const effort of EFFORT_LEVELS) {
+      picks[effort] = cloudPickDisplay(info, perTier[effort], info.tier_defaults?.[effort]);
+    }
+    picks.uniform = cloudPickDisplay(info, state.cloudUniform[vendor]?.modelId, undefined);
+    return picks;
   }
 
   // Outstanding memory/llama.cpp-version warnings per local LLM, keyed by
@@ -701,6 +723,8 @@ function buildHtml(): string {
       // Already narrowed to the active vendor by SidebarProvider._post —
       // never the whole catalog, and empty for the seven compiled-in vendors.
       cloudCatalogOptions: [],
+      // The active catalog vendor's pickers, resolved by SidebarProvider._cloudPicks.
+      cloudPicks: {},
       cloudHasKey: {},
     };
 
@@ -1345,17 +1369,22 @@ function buildHtml(): string {
         return;
       }
 
-      const options = isAggregator
-        ? _state.cloudCatalogOptions
-        : (info.models || []).map(m => ({ id: m.model_id, name: m.name }));
+      const options = _state.cloudCatalogOptions;
       const placeholderNoun = vendor === 'bedrock' ? 'models and inference profiles' : 'models';
       const hasKey = Boolean(_state.cloudHasKey[vendor]);
       const perTier = _state.cloudModels[vendor] || {};
 
+      // A catalog vendor's pickers come resolved from the host
+      // (SidebarProvider._cloudPicks): a deprecated stored pick shows as
+      // itself, labelled "(deprecated)"; a pick gone from the catalog shows
+      // the tier default the server runs instead (kodo/doc/CLOUD_CATALOG.md
+      // D2, §10). \`modelId\` only matters for the aggregators.
       function makePicker(slot, modelId, onSelect) {
-        return isAggregator
-          ? makeCatalogPicker(vendor + '|' + slot, modelId || '', options, placeholderNoun, hasKey, onSelect)
-          : makeModelSelect(options, modelId || '', onSelect);
+        if (isAggregator) {
+          return makeCatalogPicker(vendor + '|' + slot, modelId || '', options, placeholderNoun, hasKey, onSelect);
+        }
+        const pick = _state.cloudPicks[slot] || { modelId: '', options: [] };
+        return makeModelSelect(pick.options, pick.modelId, onSelect);
       }
 
       if (uniform.enabled) {
@@ -1374,13 +1403,7 @@ function buildHtml(): string {
         tierLabel.textContent = EFFORT_LABELS[effort];
         row.appendChild(tierLabel);
 
-        // On a direct vendor (not an aggregator), a stored pick the catalog no
-        // longer lists resolves server-side to the tier's catalog default
-        // (kodo/doc/CLOUD_CATALOG.md D2), so show that.
-        const tierDefaults = (!isAggregator && info.tier_defaults) || {};
-        const stored = perTier[effort];
-        const tierModel = isAggregator || options.some(m => m.id === stored) ? stored : tierDefaults[effort];
-        row.appendChild(makePicker(effort, tierModel, model_id => {
+        row.appendChild(makePicker(effort, perTier[effort], model_id => {
           vsc.postMessage({ type: 'set_cloud_model', vendor, effort, model_id });
         }));
         footer.appendChild(row);
@@ -1468,6 +1491,7 @@ function buildHtml(): string {
       if (data.cloudUniform && typeof data.cloudUniform === 'object') { _state.cloudUniform = data.cloudUniform; }
       if (data.openRouterAutoMode !== undefined) { _state.openRouterAutoMode = Boolean(data.openRouterAutoMode); }
       if (Array.isArray(data.cloudCatalogOptions)) { _state.cloudCatalogOptions = data.cloudCatalogOptions; }
+      if (data.cloudPicks && typeof data.cloudPicks === 'object') { _state.cloudPicks = data.cloudPicks; }
       if (data.cloudHasKey && typeof data.cloudHasKey === 'object') { _state.cloudHasKey = data.cloudHasKey; }
 
       renderCards();

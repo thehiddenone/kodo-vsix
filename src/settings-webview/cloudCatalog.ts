@@ -1,11 +1,13 @@
 /**
  * Display text for the seven direct cloud vendors' fetched catalogs
- * (kodo/doc/CLOUD_CATALOG.md §8–§9): the vendor tab's catalog status line and
- * each model's price / output-limit line. Pure, so it can be tested on its
- * own. Times are epoch seconds, as the server sends them.
+ * (kodo/doc/CLOUD_CATALOG.md §8–§10): the vendor tab's catalog status line,
+ * each model's price / output-limit line and which model a picker shows,
+ * deprecated picks included; plus the OpenRouter model detail line. Pure, so
+ * it can be tested on its own. Times are epoch seconds, as the server sends
+ * them.
  */
 
-import type { CloudModelInfo, CloudModelPricing, CloudVendorRegistryInfo, EffortLevel } from './types';
+import type { CloudModelInfo, CloudModelPricing, CloudVendorRegistryInfo, EffortLevel, OpenRouterModelInfo } from './types';
 
 /** "just now", "5 minutes ago", "3 hours ago", "2 days ago". */
 export function formatRelativeTime(then: number, now: number): string {
@@ -82,21 +84,98 @@ export function modelFactsText(model: CloudModelInfo): string | null {
   return facts.length ? facts.join(' · ') : null;
 }
 
+/** Whether *modelId* is one of the vendor's deprecated catalog models — hidden
+ *  from `models`, yet still run as-is when stored as a pick
+ *  (kodo/doc/CLOUD_CATALOG.md §10). */
+export function isDeprecatedPick(info: CloudVendorRegistryInfo, modelId: string | null | undefined): boolean {
+  return Boolean(modelId) && (info.deprecated_model_ids ?? []).includes(modelId as string);
+}
+
+function isListed(info: CloudVendorRegistryInfo, modelId: string | null | undefined): modelId is string {
+  return Boolean(modelId) && info.models.some((m) => m.model_id === modelId);
+}
+
 /**
- * The model an effort tier's picker shows as selected: the stored pick if the
- * catalog lists it, else the tier's catalog default — which is what the
- * server resolves an unlisted pick to (kodo/doc/CLOUD_CATALOG.md D2) — else
- * the first model.
+ * The model an effort tier's picker shows as selected — what the server runs
+ * for the tier (kodo/doc/CLOUD_CATALOG.md D2, §10): the stored pick if the
+ * catalog lists it or names it deprecated, else the tier's catalog default,
+ * else the first model.
  */
 export function selectedTierModel(
   info: CloudVendorRegistryInfo,
   effort: EffortLevel,
   modelId: string | undefined,
 ): string | undefined {
-  const listed = (id: string | undefined): id is string => Boolean(id) && info.models.some((m) => m.model_id === id);
-  if (listed(modelId)) {
+  if (isListed(info, modelId) || isDeprecatedPick(info, modelId)) {
     return modelId;
   }
   const tierDefault = info.tier_defaults?.[effort];
-  return listed(tierDefault) ? tierDefault : info.models[0]?.model_id;
+  return isListed(info, tierDefault) ? tierDefault : info.models[0]?.model_id;
+}
+
+/** The model the "use one model for all effort levels" picker shows as
+ *  selected: the stored pick if the catalog lists it or names it deprecated,
+ *  else the first model. */
+export function selectedUniformModel(info: CloudVendorRegistryInfo, modelId: string | null): string | undefined {
+  return isListed(info, modelId) || isDeprecatedPick(info, modelId) ? (modelId as string) : info.models[0]?.model_id;
+}
+
+/** One `<option>` of a catalog vendor's model `<select>`. */
+export interface ModelOption {
+  id: string;
+  name: string;
+}
+
+/** The `<option>`s of a picker whose selection is *current*: the visible
+ *  models, plus *current* labelled "(deprecated)" when it is a deprecated pick,
+ *  so the picker can show it although the catalog hides it. */
+export function modelOptions(info: CloudVendorRegistryInfo, current: string | undefined): ModelOption[] {
+  const options = info.models.map((m) => ({ id: m.model_id, name: m.name }));
+  if (current && !isListed(info, current) && isDeprecatedPick(info, current)) {
+    options.push({ id: current, name: `${current} (deprecated)` });
+  }
+  return options;
+}
+
+/** The detail line under a deprecated pick, which has no catalog entry. */
+export const DEPRECATED_PICK_NOTE =
+  'Deprecated: the vendor no longer lists this model, but your stored pick still runs until the vendor retires it.';
+
+/** "Reasoning: low, medium, high (default medium)"-style text for an
+ *  OpenRouter model, or `null` when the server sent too little to say. */
+function openRouterReasoningText(model: OpenRouterModelInfo): string | null {
+  if (!model.supports_reasoning) {
+    return 'No reasoning';
+  }
+  const head = model.reasoning_mandatory ? 'Always reasons' : 'Reasoning';
+  const efforts = model.reasoning_efforts;
+  const fallback = model.reasoning_default ? ` (default ${model.reasoning_default})` : '';
+  if (efforts === undefined) {
+    return head;
+  }
+  if (efforts === null) {
+    return `${head}: any effort${fallback}`;
+  }
+  if (efforts.length === 0) {
+    return `${head}: no effort choice`;
+  }
+  return `${head}: ${efforts.join(', ')}${fallback}`;
+}
+
+/** An OpenRouter model's detail line — the alias it resolves to, its output
+ *  limit and its reasoning support — or `null` when there is nothing to show. */
+export function openRouterModelFactsText(model: OpenRouterModelInfo): string | null {
+  const facts: string[] = [];
+  if (model.alias_target) {
+    facts.push(`Alias of ${model.alias_target}`);
+  }
+  const maxOutput = model.max_completion_tokens ?? 0;
+  if (maxOutput > 0) {
+    facts.push(`Max output ${formatTokenCount(maxOutput)} tokens`);
+  }
+  const reasoning = openRouterReasoningText(model);
+  if (reasoning !== null) {
+    facts.push(reasoning);
+  }
+  return facts.length ? facts.join(' · ') : null;
 }

@@ -501,6 +501,10 @@ export interface CloudVendorRegistryInfo {
   refresh_error?: string | null;
   /** Each effort tier's default model (kodo/doc/CLOUD_CATALOG.md D2). */
   tier_defaults?: Partial<Record<EffortLevel, string>>;
+  /** Deprecated catalog models: hidden from `models`, yet a stored pick of
+   *  one still runs as-is (kodo/doc/CLOUD_CATALOG.md §10). Absent from an
+   *  older server. */
+  deprecated_model_ids?: string[];
 }
 
 export type CloudRegistry = Record<string, CloudVendorRegistryInfo>;
@@ -529,6 +533,16 @@ export interface OpenRouterModelInfo {
   price_cache_read: number;
   price_cache_write: number;
   supports_reasoning: boolean;
+  /** `0` = unknown. This and the fields below are absent from an older
+   *  server; see `OpenRouterModelInfo` in ../llm-registry-types.ts. */
+  max_completion_tokens?: number;
+  /** Lowest first; `null` = every effort; `[]` = no effort choice. */
+  reasoning_efforts?: string[] | null;
+  /** `''` = none listed. */
+  reasoning_default?: string;
+  reasoning_mandatory?: boolean;
+  /** `''` unless the id is an alias. */
+  alias_target?: string;
 }
 
 /** Mirrors `BedrockTokenStatus` in `llm-registry-types.ts`: the state of the
@@ -764,17 +778,18 @@ export interface CloudVendorMeta {
   coming_soon_text: string;
 }
 
-// Every cloud vendor gets its own top-level nav entry — the ones without a
-// working cloudRegistry entry yet fall back to the "coming soon" panel (only
-// "anthropic" is wired server-side today; see LLM_REGISTRY.md).
+// Every cloud vendor gets its own top-level nav entry. A vendor without a
+// cloudRegistry entry falls back to the "coming soon" panel: the seven catalog
+// vendors only until hello.ack delivers their registry (so their text is
+// empty), OpenRouter and Bedrock never (they have panels of their own).
 export const CLOUD_VENDORS: Record<string, CloudVendorMeta> = {
   anthropic: { label: 'Anthropic', icon: '⚛️', coming_soon_text: '' },
-  openai: { label: 'OpenAI', icon: '🧠', coming_soon_text: "GPT models are being wired up next. Once ready, you'll be able to add OpenAI API keys and assign GPT models to each effort level right here." },
-  google: { label: 'Google', icon: '✨', coming_soon_text: "Gemini is next on the roadmap. When it ships, a Google API key here will route each effort level straight to a Gemini model." },
-  meta: { label: 'Meta', icon: '🦙', coming_soon_text: "Llama model support is on the way. This page will let you manage Meta API access and pick a Llama model per effort level." },
-  alibaba: { label: 'Alibaba', icon: '🧞', coming_soon_text: "Qwen support is queued up behind the scenes. Drop in an Alibaba API key once it lands, and pick a Qwen model for each effort level." },
-  deepseek: { label: 'DeepSeek', icon: '🐋', coming_soon_text: "DeepSeek's reasoning models are being integrated. Check back soon to configure DeepSeek access and effort-level assignments." },
-  kimi: { label: 'Kimi', icon: '🌙', coming_soon_text: 'Kimi support is in the pipeline. Soon you’ll be able to bring your own Kimi API key and route work to its models here.' },
+  openai: { label: 'OpenAI', icon: '🧠', coming_soon_text: '' },
+  google: { label: 'Google', icon: '✨', coming_soon_text: '' },
+  meta: { label: 'Meta', icon: '🦙', coming_soon_text: '' },
+  alibaba: { label: 'Alibaba', icon: '🧞', coming_soon_text: '' },
+  deepseek: { label: 'DeepSeek', icon: '🐋', coming_soon_text: '' },
+  kimi: { label: 'Kimi', icon: '🌙', coming_soon_text: '' },
   openrouter: { label: 'OpenRouter', icon: '🔀', coming_soon_text: "OpenRouter will let you tap into many vendors through a single key. We're building the plumbing — this page will host that configuration." },
   bedrock: { label: 'AWS Bedrock', icon: '🟧', coming_soon_text: "AWS Bedrock will let you run models on your own AWS account. We're building the plumbing — this page will host that configuration." },
 };
