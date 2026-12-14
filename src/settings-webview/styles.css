@@ -1204,6 +1204,7 @@
       color: var(--vscode-descriptionForeground);
     }
     .bedrock-token-error { color: var(--vscode-errorForeground); }
+    .catalog-refresh-error { color: var(--vscode-errorForeground); }
     .model-detail {
       margin-top: 8px;
       display: flex;

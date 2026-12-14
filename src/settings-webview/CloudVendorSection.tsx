@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CUSTOM_PROFILE_VALUE, DEFAULT_CHAIN_VALUE, selectedProfileValue } from './bedrockProfile';
+import { catalogStatusText, formatMaxOutput, formatModelPrice, selectedTierModel } from './cloudCatalog';
 import { BEDROCK_REGIONS, CLOUD_VENDORS, EFFORT_EXAMPLES, EFFORT_LABELS, EFFORT_LEVELS } from './types';
 import type { ApiKeyEntry, BedrockModelInfo, BedrockTokenStatus, CloudRegistry, CloudUniformEntry, CloudVendorRegistryInfo, EffortLevel, OpenRouterModelInfo } from './types';
 import { vscode } from './vscode';
@@ -57,8 +58,10 @@ function EffortSection({ vendor, info, effort, modelId, disabled }: {
    *  untouched. */
   disabled?: boolean;
 }) {
-  const current = modelId && info.models.some((m) => m.model_id === modelId) ? modelId : info.models[0]?.model_id;
+  const current = selectedTierModel(info, effort, modelId);
   const selected = info.models.find((m) => m.model_id === current) ?? null;
+  const price = selected ? formatModelPrice(selected.pricing) : null;
+  const maxOutput = selected ? formatMaxOutput(selected) : null;
   return (
     <div>
       <div className="effort-title">{EFFORT_LABELS[effort]}</div>
@@ -81,6 +84,9 @@ function EffortSection({ vendor, info, effort, modelId, disabled }: {
         <div className="model-detail">
           <span className="model-name">{selected.name}</span>
           {selected.recommendation && <span className="model-recommendation">{selected.recommendation}</span>}
+          {(price || maxOutput) && (
+            <span className="model-recommendation">{[price, maxOutput].filter(Boolean).join(' · ')}</span>
+          )}
         </div>
       )}
     </div>
@@ -131,7 +137,7 @@ function UniformModelSection({ enabled, checkboxDisabled, lockedNote, picker, on
 }
 
 /** Plain-`<select>` model picker for {@link UniformModelSection} on a
- * compiled-in-registry vendor (Anthropic/OpenAI/Meta/Google/Alibaba/
+ * catalog vendor (Anthropic/OpenAI/Meta/Google/Alibaba/
  * DeepSeek/Kimi) — mirrors {@link EffortSection}'s own `<select>` exactly,
  * just writing `model_id` rather than one effort tier. */
 function UniformModelSelect({ info, modelId, onSelect }: {
@@ -148,6 +154,35 @@ function UniformModelSelect({ info, modelId, onSelect }: {
     >
       {info.models.map((model) => <option key={model.model_id} value={model.model_id}>{model.name}</option>)}
     </select>
+  );
+}
+
+/** The vendor's model catalog status and its "Refresh model list" button
+ * (kodo/doc/CLOUD_CATALOG.md §8 trigger 3) — the same block OpenRouter's tab
+ * has, for a catalog the server fetches from the vendor's API with the active
+ * key. Hidden for a server that predates fetched catalogs. */
+function CatalogRefreshSection({ info, hasKey, onRefresh }: {
+  info: CloudVendorRegistryInfo;
+  hasKey: boolean;
+  onRefresh: () => void;
+}) {
+  const status = catalogStatusText(info, Date.now() / 1000);
+  if (status === null) {
+    return null;
+  }
+  return (
+    <div>
+      <hr className="section-divider" />
+      <div className="section-heading">Model catalog</div>
+      <p className="intro-text">
+        {info.models.length} models available. {status}.
+        {!hasKey && ' Add an API access key to fetch the current list from the vendor.'}
+      </p>
+      {info.refresh_error && (
+        <p className="intro-text catalog-refresh-error">Last refresh failed: {info.refresh_error}</p>
+      )}
+      <button className="secondary-btn" onClick={onRefresh}>Refresh model list</button>
+    </div>
   );
 }
 
@@ -215,6 +250,11 @@ function CloudVendorPanel({
         problems.
       </p>
       <CloudKeysSection vendor={vendor} vendorLabel={info.display_name} keys={keys} onAddKey={onAddKey} />
+      <CatalogRefreshSection
+        info={info}
+        hasKey={keys.length > 0}
+        onRefresh={() => vscode.postMessage({ type: 'refresh_cloud_catalog', vendor })}
+      />
       <UniformModelSection
         enabled={cloudUniform.enabled}
         checkboxDisabled={false}
