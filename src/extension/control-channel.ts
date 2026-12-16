@@ -13,6 +13,7 @@ import type { Envelope } from '../envelope';
 import * as hfTokens from '../hf-tokens';
 import { KodoSettingsPanel } from '../settings-panel/panel';
 import type { BedrockModelInfo, CloudRegistry, OpenRouterModelInfo } from '../llm-registry-types';
+import { parseTierDefaults } from '../cloud-catalog-policy';
 import { maybeRefreshBedrockCatalog, pruneMissingCloudKeys, pushCloudAiSettingsState } from './cloud-ai-settings';
 import { applyReloadedCloudRegistry, refreshStaleCloudCatalogs } from './cloud-catalog';
 import { sendControl } from './control-send';
@@ -81,6 +82,7 @@ export async function handleControlEnvelope(env: Envelope): Promise<void> {
     if (Array.isArray(env.payload.bedrock_catalog)) {
       state.bedrockCatalogState = env.payload.bedrock_catalog as BedrockModelInfo[];
     }
+    state.bedrockTierDefaultsState = parseTierDefaults(env.payload.bedrock_tier_defaults) ?? {};
     if (typeof env.payload.active_cloud_vendor === 'string') {
       state.activeCloudVendorState = env.payload.active_cloud_vendor;
     }
@@ -167,8 +169,16 @@ export async function handleControlEnvelope(env: Envelope): Promise<void> {
   // ack carries the cloud registry recomputed under the reloaded settings
   // (WS_PROTOCOL.md §7.5) — an older server sends none.
   if (env.kind === 'response' && evtType === 'config.reload.ack') {
+    // A bedrock_region change moves Bedrock's tier defaults; set them before
+    // the registry push below re-renders every picker.
+    const bedrockDefaults = parseTierDefaults(env.payload.bedrock_tier_defaults);
+    if (bedrockDefaults !== null) {
+      state.bedrockTierDefaultsState = bedrockDefaults;
+    }
     if (env.payload.cloud_registry && typeof env.payload.cloud_registry === 'object') {
       applyReloadedCloudRegistry(env.payload.cloud_registry as CloudRegistry);
+    } else if (bedrockDefaults !== null) {
+      pushCloudAiSettingsState();
     }
     return;
   }

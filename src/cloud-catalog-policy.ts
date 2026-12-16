@@ -111,10 +111,31 @@ export function storedCloudTiers(storedCloud: unknown, vendor: string): Record<s
 }
 
 /**
+ * A server-sent `{tier: model_id}` map (`hello.ack`'s `bedrock_tier_defaults`,
+ * `bedrock.models.refresh.ack`'s `tier_defaults`), kept to the four effort
+ * tiers with a non-empty string id; `null` when *raw* is not an object at all
+ * (an older server that sends none).
+ */
+export function parseTierDefaults(raw: unknown): Record<string, string> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const out: Record<string, string> = {};
+  for (const effort of EFFORT_LEVELS) {
+    const modelId = (raw as Record<string, unknown>)[effort];
+    if (typeof modelId === 'string' && modelId) {
+      out[effort] = modelId;
+    }
+  }
+  return out;
+}
+
+/**
  * vendor -> effort tier -> model id, as the settings surfaces show it.
  *
- * Starts from *fallbacks* (the vendors with fixed defaults of their own:
- * OpenRouter and Bedrock), gives every catalog vendor an entry (`{}` until
+ * Starts from *fallbacks* (the vendors whose defaults do not come from
+ * `cloud_registry`: OpenRouter's fixed ones, Bedrock's per-region ones),
+ * gives every catalog vendor an entry (`{}` until
  * its catalog arrives) filled from its `tier_defaults`, then lays the stored
  * `models.cloud` picks from settings.json (*storedCloud*, unvalidated) over
  * it. Only string picks are taken; anything else in settings.json is ignored.

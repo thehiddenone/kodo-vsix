@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { CUSTOM_PROFILE_VALUE, DEFAULT_CHAIN_VALUE, selectedProfileValue } from './bedrockProfile';
 import {
   DEPRECATED_PICK_NOTE,
+  bedrockModelFactsText,
   catalogStatusText,
   isDeprecatedPick,
   modelFactsText,
@@ -684,9 +685,20 @@ function BedrockRegionSection({ region, onChange }: {
   );
 }
 
-function BedrockEffortSection({ effort, modelId, options, disabled, hasKey, onSelect }: {
+function BedrockModelFacts({ catalog, modelId }: { catalog: BedrockModelInfo[]; modelId: string }) {
+  const model = catalog.find((m) => m.id === modelId);
+  const facts = model ? bedrockModelFactsText(model) : null;
+  return facts ? (
+    <div className="model-detail">
+      <span className="model-recommendation">{facts}</span>
+    </div>
+  ) : null;
+}
+
+function BedrockEffortSection({ effort, modelId, catalog, options, disabled, hasKey, onSelect }: {
   effort: EffortLevel;
   modelId: string | undefined;
+  catalog: BedrockModelInfo[];
   options: PickerOption[];
   /** Locked while the "use one model for all effort levels" shortcut is
    *  enabled (see {@link UniformModelSection}) -- Bedrock has no Auto mode
@@ -708,10 +720,12 @@ function BedrockEffortSection({ effort, modelId, options, disabled, hasKey, onSe
         missingKeyText={BEDROCK_MISSING_KEY_TEXT}
         onSelect={onSelect}
       />
-      {disabled && (
+      {disabled ? (
         <div className="model-detail">
           <span className="model-recommendation">Locked to the shortcut model while "use one model for all effort levels" is on.</span>
         </div>
+      ) : (
+        <BedrockModelFacts catalog={catalog} modelId={modelId || ''} />
       )}
     </div>
   );
@@ -777,15 +791,18 @@ function BedrockVendorPanel({
         enabled={cloudUniform.enabled}
         checkboxDisabled={false}
         picker={(
-          <CatalogModelPicker
-            modelId={cloudUniform.modelId || ''}
-            options={pickerOptions}
-            disabled={false}
-            placeholderNoun="models and inference profiles"
-            hasKey={token.hasToken}
-            missingKeyText={BEDROCK_MISSING_KEY_TEXT}
-            onSelect={onSetCloudUniformModel}
-          />
+          <>
+            <CatalogModelPicker
+              modelId={cloudUniform.modelId || ''}
+              options={pickerOptions}
+              disabled={false}
+              placeholderNoun="models and inference profiles"
+              hasKey={token.hasToken}
+              missingKeyText={BEDROCK_MISSING_KEY_TEXT}
+              onSelect={onSetCloudUniformModel}
+            />
+            <BedrockModelFacts catalog={catalog} modelId={cloudUniform.modelId || ''} />
+          </>
         )}
         onToggle={onSetCloudUniformEnabled}
       />
@@ -795,6 +812,7 @@ function BedrockVendorPanel({
           <BedrockEffortSection
             effort={effort}
             modelId={modelsByVendor[effort]}
+            catalog={catalog}
             options={pickerOptions}
             disabled={cloudUniform.enabled}
             hasKey={token.hasToken}

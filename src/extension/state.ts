@@ -91,6 +91,12 @@ interface WindowState {
   // reply. Empty means "not fetched for the configured region yet", which is
   // what triggers `maybeRefreshBedrockCatalog`.
   bedrockCatalogState: BedrockModelInfo[];
+  // The model each Bedrock effort tier runs in the configured region when the
+  // user picked none (kodo/doc/LLM_REGISTRY.md §3b). From hello.ack's
+  // `bedrock_tier_defaults`, config.reload.ack (a region change moves it) and
+  // the `bedrock.models.refresh` reply's `tier_defaults`; `{}` from an older
+  // server, which leaves an unpicked tier blank.
+  bedrockTierDefaultsState: Record<string, string>;
   // The AWS profiles the server can see, for the Bedrock tab's dropdown. Asked
   // for each time that tab opens, so a profile added to ~/.aws shows up.
   bedrockProfilesState: string[];
@@ -218,6 +224,7 @@ export const state: WindowState = {
   cloudRegistryState: {},
   openRouterCatalogState: [],
   bedrockCatalogState: [],
+  bedrockTierDefaultsState: {},
   bedrockProfilesState: [],
   bedrockTokenState: { hasToken: false, expiresAt: 0, error: '' },
   activeCloudVendorState: DEFAULT_CLOUD_VENDOR,

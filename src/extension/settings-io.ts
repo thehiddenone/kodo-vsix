@@ -255,12 +255,13 @@ export function readCloudUniform(): Record<string, { enabled: boolean; modelId: 
 }
 
 /**
- * Display-only fallback for the two vendors whose tier defaults are fixed
- * rather than read from a fetched catalog — mirrors the kodo server's own
+ * Display-only defaults of the vendor whose tier defaults are fixed rather
+ * than read from a catalog — mirrors the kodo server's own
  * `_DEFAULT_USER_SETTINGS["models"]["cloud"]` (kodo/src/kodo/server/_config.py).
  * The seven catalog vendors (`CATALOG_VENDORS`) take theirs from
- * `cloud_registry`'s `tier_defaults` instead (kodo/doc/CLOUD_CATALOG.md §10).
- * Never written to disk from here.
+ * `cloud_registry`'s `tier_defaults` (kodo/doc/CLOUD_CATALOG.md §10), and
+ * Bedrock from `hello.ack`'s per-region `bedrock_tier_defaults`. Never
+ * written to disk from here.
  */
 const FIXED_CLOUD_MODEL_DEFAULTS: Record<string, Record<string, string>> = {
   // OpenRouter has no fixed lineup at all -- every tier defaults to the
@@ -272,27 +273,19 @@ const FIXED_CLOUD_MODEL_DEFAULTS: Record<string, Record<string, string>> = {
     high: 'openrouter/auto',
     max: 'openrouter/auto',
   },
-  // Bedrock has no fixed lineup either, and unlike OpenRouter no router
-  // pseudo-model to fall back on -- every Converse call names a concrete
-  // model or inference profile. All four tiers start on one broadly
-  // available cross-region Claude profile, meant to be re-pointed from the
-  // Bedrock tab's picker once the catalog has loaded for the user's region
-  // (kodo/doc/LLM_REGISTRY.md §3b).
-  bedrock: {
-    low: 'us.anthropic.claude-sonnet-4-6',
-    medium: 'us.anthropic.claude-sonnet-4-6',
-    high: 'us.anthropic.claude-sonnet-4-6',
-    max: 'us.anthropic.claude-sonnet-4-6',
-  },
 };
 
 /** vendor -> effort -> model_id, mirrors settings.json's `models.cloud`, with
  *  every tier it leaves unset filled from the vendor's catalog `tier_defaults`
- *  (or, for OpenRouter and Bedrock, their fixed defaults). A catalog vendor
- *  whose catalog has not arrived yet has only its stored picks. */
+ *  (OpenRouter: its fixed defaults; Bedrock: the server's defaults for the
+ *  configured region). A vendor whose defaults have not arrived yet has only
+ *  its stored picks. */
 export function readCloudModels(): Record<string, Record<string, string>> {
   const models = readSettings()['models'] as Record<string, unknown> | undefined;
-  return mergeCloudModels(models?.['cloud'], state.cloudRegistryState, FIXED_CLOUD_MODEL_DEFAULTS);
+  return mergeCloudModels(models?.['cloud'], state.cloudRegistryState, {
+    ...FIXED_CLOUD_MODEL_DEFAULTS,
+    bedrock: state.bedrockTierDefaultsState,
+  });
 }
 
 export function setMode(mode: 'cloud' | 'local'): void {

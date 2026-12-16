@@ -7,11 +7,13 @@ import {
   cloudPickDisplay,
   isCatalogStale,
   mergeCloudModels,
+  parseTierDefaults,
   storedCloudTiers,
   vendorsDueForRefresh,
 } from '../cloud-catalog-policy';
 import type { CloudRegistry, CloudVendorInfo } from '../llm-registry-types';
 import {
+  bedrockModelFactsText,
   catalogStatusText,
   formatMaxOutput,
   formatModelPrice,
@@ -24,7 +26,7 @@ import {
   selectedTierModel,
   selectedUniformModel,
 } from '../settings-webview/cloudCatalog';
-import type { CloudVendorRegistryInfo, OpenRouterModelInfo } from '../settings-webview/types';
+import type { BedrockModelInfo, CloudVendorRegistryInfo, OpenRouterModelInfo } from '../settings-webview/types';
 
 const NOW = 1_765_650_000;
 
@@ -122,7 +124,7 @@ suite('Cloud tier defaults', () => {
     assert.deepStrictEqual(merged[other], {});
   });
 
-  test('OpenRouter and Bedrock keep their fixed defaults', () => {
+  test('OpenRouter keeps its fixed defaults and Bedrock its region defaults under stored picks', () => {
     const merged = mergeCloudModels({ bedrock: { low: 'us.b' } }, registryOf(vendorInfo()), FIXED);
     assert.deepStrictEqual(merged.openrouter, FIXED.openrouter);
     assert.deepStrictEqual(merged.bedrock, { ...FIXED.bedrock, low: 'us.b' });
@@ -321,5 +323,61 @@ suite('OpenRouter model facts', () => {
   test('an older server without the new fields still says whether the model reasons', () => {
     assert.strictEqual(openRouterModelFactsText(openRouterModel()), 'Reasoning');
     assert.strictEqual(openRouterModelFactsText(openRouterModel({ supports_reasoning: false })), 'No reasoning');
+  });
+});
+
+suite('Bedrock tier defaults', () => {
+  test('only the four tiers with a non-empty id are kept', () => {
+    assert.deepStrictEqual(
+      parseTierDefaults({ low: 'global.a', medium: '', high: 7, max: 'eu.b', extra: 'x' }),
+      { low: 'global.a', max: 'eu.b' },
+    );
+  });
+
+  test('an older server that sends none yields null', () => {
+    assert.strictEqual(parseTierDefaults(undefined), null);
+    assert.strictEqual(parseTierDefaults(['low']), null);
+  });
+});
+
+function bedrockModel(overrides: Partial<BedrockModelInfo> = {}): BedrockModelInfo {
+  return {
+    id: 'global.anthropic.claude-opus-5-5',
+    name: 'Global Claude Opus 5.5',
+    provider: 'Anthropic',
+    context_length: 1_000_000,
+    inference_profile: true,
+    supports_streaming: true,
+    ...overrides,
+  };
+}
+
+suite('Bedrock model facts', () => {
+  test('price, output limit, effort levels and caching', () => {
+    const model = bedrockModel({
+      pricing: { input: 4, output: 20, cache_write: 5, cache_read: 0.2 },
+      max_output_tokens: 128_000,
+      thinking_tiers: ['low', 'medium', 'high', 'xhigh', 'max'],
+      thinking_default: 'medium',
+      tool_use: 'supported',
+      prompt_caching: true,
+    });
+    assert.strictEqual(
+      bedrockModelFactsText(model),
+      '$4.00 input / $20.00 output per 1M tokens · Max output 128K tokens · '
+        + 'Effort: low, medium, high, xhigh, max (default medium) · Prompt caching',
+    );
+  });
+
+  test('an unpriced model without effort control and undocumented tools says so', () => {
+    const model = bedrockModel({ pricing: null, thinking_tiers: [], tool_use: 'unknown' });
+    assert.strictEqual(
+      bedrockModelFactsText(model),
+      'price unknown · No effort control · Tool use not documented by AWS',
+    );
+  });
+
+  test('an older server sends no facts at all', () => {
+    assert.strictEqual(bedrockModelFactsText(bedrockModel()), null);
   });
 });

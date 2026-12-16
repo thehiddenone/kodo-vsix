@@ -2,12 +2,20 @@
  * Display text for the seven direct cloud vendors' fetched catalogs
  * (kodo/doc/CLOUD_CATALOG.md §8–§10): the vendor tab's catalog status line,
  * each model's price / output-limit line and which model a picker shows,
- * deprecated picks included; plus the OpenRouter model detail line. Pure, so
+ * deprecated picks included; plus the OpenRouter and AWS Bedrock model detail
+ * lines. Pure, so
  * it can be tested on its own. Times are epoch seconds, as the server sends
  * them.
  */
 
-import type { CloudModelInfo, CloudModelPricing, CloudVendorRegistryInfo, EffortLevel, OpenRouterModelInfo } from './types';
+import type {
+  BedrockModelInfo,
+  CloudModelInfo,
+  CloudModelPricing,
+  CloudVendorRegistryInfo,
+  EffortLevel,
+  OpenRouterModelInfo,
+} from './types';
 
 /** "just now", "5 minutes ago", "3 hours ago", "2 days ago". */
 export function formatRelativeTime(then: number, now: number): string {
@@ -176,6 +184,33 @@ export function openRouterModelFactsText(model: OpenRouterModelInfo): string | n
   const reasoning = openRouterReasoningText(model);
   if (reasoning !== null) {
     facts.push(reasoning);
+  }
+  return facts.length ? facts.join(' · ') : null;
+}
+
+/** An AWS Bedrock model's detail line — price, output limit, the effort tiers
+ *  Kōdo sends it and prompt caching — or `null` when the server sent none of
+ *  those facts (an older server). */
+export function bedrockModelFactsText(model: BedrockModelInfo): string | null {
+  const facts: string[] = [];
+  const price = formatModelPrice(model.pricing);
+  if (price !== null) {
+    facts.push(price);
+  }
+  const maxOutput = model.max_output_tokens ?? 0;
+  if (maxOutput > 0) {
+    facts.push(`Max output ${formatTokenCount(maxOutput)} tokens`);
+  }
+  const tiers = model.thinking_tiers;
+  if (tiers !== undefined) {
+    const fallback = model.thinking_default ? ` (default ${model.thinking_default})` : '';
+    facts.push(tiers.length ? `Effort: ${tiers.join(', ')}${fallback}` : 'No effort control');
+  }
+  if (model.prompt_caching) {
+    facts.push('Prompt caching');
+  }
+  if (model.tool_use === 'unknown') {
+    facts.push('Tool use not documented by AWS');
   }
   return facts.length ? facts.join(' · ') : null;
 }

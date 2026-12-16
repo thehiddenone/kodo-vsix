@@ -557,18 +557,36 @@ export interface BedrockTokenStatus {
 
 /** One invocable AWS Bedrock target from the server's fetched/cached catalog
  * (kodo/doc/LLM_REGISTRY.md §3b) -- a fourth registry shape, and the only
- * region-scoped one. Unlike OpenRouter's entries it carries no pricing:
- * Bedrock reports no cost and prices its catalog through a separate AWS API.
- * Powers the Bedrock tab's searchable model picker. */
+ * region-scoped one, completed server-side from Kōdo's Bedrock table (AWS's
+ * model cards and Price List). Powers the Bedrock tab's searchable model
+ * picker. */
 export interface BedrockModelInfo {
   id: string;
   name: string;
   provider: string;
   context_length: number;
-  /** `true` for a cross-region inference profile (`us.`/`eu.`/`apac.` ids).
+  /** `true` for a cross-region inference profile (`global.`/`us.`/`eu.` ids).
    *  Many models are on-demand-invocable only this way, so these sort first. */
   inference_profile: boolean;
   supports_streaming: boolean;
+  /** The foundation model behind a profile id (itself for a bare id). Like
+   *  every field below, from Kōdo's Bedrock table server-side
+   *  (kodo/doc/LLM_REGISTRY.md §3b); absent from an older server. */
+  base_model_id?: string;
+  /** Output ceiling from the model's AWS card; `0` when unknown. */
+  max_output_tokens?: number;
+  /** This id's base-tier price in the region, USD per 1M tokens (global
+   *  rates for a `global.` profile, regional otherwise); `null` = unknown. */
+  pricing?: CloudModelPricing | null;
+  /** The `bedrock_effort` tiers Kōdo sends this model; `[]` = none. */
+  thinking_tiers?: string[];
+  /** The model's own default tier; `''` when AWS states none. */
+  thinking_default?: string;
+  /** `'supported'` or `'unknown'` (its card says nothing); models documented
+   *  without tool use are not listed at all. */
+  tool_use?: string;
+  /** Whether Kōdo places prompt-cache checkpoints for it. */
+  prompt_caching?: boolean;
 }
 
 /** Webview-local mirrors of the knob/profile shapes in ../llm-registry-types

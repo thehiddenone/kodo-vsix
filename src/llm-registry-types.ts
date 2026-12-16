@@ -120,9 +120,9 @@ export interface BedrockTokenStatus {
  * server's cache holds a different region", and the extension treats both the
  * same way — ask for a refresh.
  *
- * Unlike OpenRouter's entries these carry **no pricing**: Bedrock reports no
- * cost on a response and prices its catalog per-region through a separate AWS
- * API, so kodo shows Bedrock usage in tokens only.
+ * Bedrock's listing APIs report only ids, names and providers; the server
+ * completes each entry from Kōdo's Bedrock table — AWS's model cards and its
+ * public Price List for the region (kodo/doc/LLM_REGISTRY.md §3b).
  */
 export interface BedrockModelInfo {
   /** What goes on the wire as Converse's `modelId` — a bare foundation-model
@@ -132,14 +132,31 @@ export interface BedrockModelInfo {
   name: string;
   /** Provider name from Bedrock ("Anthropic", "Meta", …); `''` if unresolved. */
   provider: string;
-  /** Best-effort maximum input context in tokens; `0` when unknown — Bedrock
-   *  exposes no context-window field, so this comes from a per-family table
-   *  server-side. */
+  /** Maximum input context in tokens from the model's AWS card; `0` when
+   *  unknown — Bedrock's APIs expose no context-window field. */
   context_length: number;
   /** `true` when {@link id} is a cross-region inference profile. Many models
    *  are on-demand-invocable *only* this way, so these sort first. */
   inference_profile: boolean;
   supports_streaming: boolean;
+  /** The foundation model behind a profile id (itself for a bare id). Like
+   *  every field below, from Kōdo's Bedrock table server-side
+   *  (kodo/doc/LLM_REGISTRY.md §3b); absent from an older server. */
+  base_model_id?: string;
+  /** Output ceiling from the model's AWS card; `0` when unknown. */
+  max_output_tokens?: number;
+  /** This id's base-tier price in the region, USD per 1M tokens (global
+   *  rates for a `global.` profile, regional otherwise); `null` = unknown. */
+  pricing?: CloudModelPricing | null;
+  /** The `bedrock_effort` tiers Kōdo sends this model; `[]` = none. */
+  thinking_tiers?: string[];
+  /** The model's own default tier; `''` when AWS states none. */
+  thinking_default?: string;
+  /** `'supported'` or `'unknown'` (its card says nothing); models documented
+   *  without tool use are not listed at all. */
+  tool_use?: string;
+  /** Whether Kōdo places prompt-cache checkpoints for it. */
+  prompt_caching?: boolean;
 }
 
 export type LocalEntryKind = 'hardcoded_hf' | 'custom_hf' | 'custom_file' | 'custom_server_url';

@@ -186,8 +186,8 @@ const _KIMI_THINKING_DESC: Record<string, string> = {
 const _BEDROCK_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. Minimal reasoning — skips thinking on simple tasks where speed matters most.',
   medium: 'Thinking: Medium. Moderate reasoning — may skip thinking for very simple queries.',
-  high: "Thinking: High. Claude on Bedrock's own default — deep reasoning on complex tasks.",
-  xhigh: 'Thinking: Extra high. Extended reasoning depth, on the Claude models that offer it.',
+  high: 'Thinking: High. Deep reasoning on complex tasks — the default of most models that take a level.',
+  xhigh: 'Thinking: Extra high. Extended reasoning depth, on the models that offer it.',
   max: 'Thinking: Max. No constraints on thinking depth — for genuinely frontier problems.',
 };
 
@@ -215,11 +215,14 @@ const _CATALOG_THINKING_CAVEAT = '\nEach model uses the nearest level it support
 
 /** Appended to every AWS Bedrock tier tooltip. Bedrock has no unified
  *  reasoning parameter of its own: per-model settings are passthrough and
- *  Bedrock rejects a field the target model doesn't define, so Kōdo only
- *  sends an effort to the Claude models documented to accept one and sends
- *  nothing at all for the rest (kodo/doc/LLM_REGISTRY.md §3b). Saying so is
- *  the honest counterpart to keeping one vendor-wide control. */
-const _BEDROCK_THINKING_CAVEAT = '\nOnly Claude models on Bedrock use this; other models ignore it.';
+ *  Bedrock rejects a field the target model doesn't define, so Kōdo sends an
+ *  effort only to the models its Bedrock table documents a Converse control
+ *  for (Claude, Nova 2, GLM 5.x), clamped to each model's own levels, and
+ *  nothing at all to the rest (kodo/doc/LLM_REGISTRY.md §3b). Which model
+ *  accepts what comes from that table, so the caveat names no model; the
+ *  Bedrock picker shows each model's levels. */
+const _BEDROCK_THINKING_CAVEAT =
+  '\nEach model uses the nearest level it supports; a model without levels ignores this.';
 
 /** Family -> the caveat appended to every one of its tier tooltips, for the
  *  families where the selected tier does not reach every model the vendor

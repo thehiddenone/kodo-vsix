@@ -4,6 +4,7 @@
  */
 
 import * as vscode from 'vscode';
+import { parseTierDefaults } from '../cloud-catalog-policy';
 import * as cloudCredentials from '../cloud-credentials';
 import { kodoDiagnostics } from '../diagnostics';
 import { makeRequest, makeResponse } from '../envelope';
@@ -302,6 +303,10 @@ export async function refreshBedrockCatalog(): Promise<void> {
   const resp = await sendControlAwait('bedrock.models.refresh', { api_key: apiKey, region });
   if (Array.isArray(resp.models)) {
     state.bedrockCatalogState = resp.models as import('../llm-registry-types').BedrockModelInfo[];
+  }
+  const tierDefaults = parseTierDefaults(resp.tier_defaults);
+  if (tierDefaults !== null) {
+    state.bedrockTierDefaultsState = tierDefaults;
   }
   pushCloudAiSettingsState();
 }
