@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { awsSetupMachine, awsSetupNotices } from './awsSetup';
 import { CUSTOM_PROFILE_VALUE, DEFAULT_CHAIN_VALUE, selectedProfileValue } from './bedrockProfile';
 import {
   DEPRECATED_PICK_NOTE,
@@ -13,7 +14,7 @@ import {
   selectedUniformModel,
 } from './cloudCatalog';
 import { BEDROCK_REGIONS, CLOUD_VENDORS, EFFORT_EXAMPLES, EFFORT_LABELS, EFFORT_LEVELS } from './types';
-import type { ApiKeyEntry, BedrockModelInfo, BedrockTokenStatus, CloudRegistry, CloudUniformEntry, CloudVendorRegistryInfo, EffortLevel, OpenRouterModelInfo } from './types';
+import type { ApiKeyEntry, AwsSetupStatus, BedrockModelInfo, BedrockTokenStatus, CloudRegistry, CloudUniformEntry, CloudVendorRegistryInfo, EffortLevel, OpenRouterModelInfo } from './types';
 import { vscode } from './vscode';
 
 function CloudKeysSection({ vendor, vendorLabel, keys, onAddKey }: {
@@ -72,7 +73,7 @@ function EffortSection({ vendor, info, effort, modelId, disabled }: {
   const selected = info.models.find((m) => m.model_id === current) ?? null;
   const facts = selected ? modelFactsText(selected) : null;
   return (
-    <div>
+    <div className={disabled ? 'effort-locked' : undefined}>
       <div className="effort-title">{EFFORT_LABELS[effort]}</div>
       <div className="effort-example">{EFFORT_EXAMPLES[effort]}</div>
       <select
@@ -338,6 +339,7 @@ function CatalogModelPicker({ modelId, options, disabled, placeholderNoun, hasKe
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const blurTimer = useRef<number | undefined>(undefined);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -358,11 +360,19 @@ function CatalogModelPicker({ modelId, options, disabled, placeholderNoun, hasKe
     onSelect(id);
     setQuery('');
     setOpen(false);
+    inputRef.current?.blur();
   }
 
   return (
     <div className="model-picker">
+      {modelId && (
+        <div className="model-picker-current">
+          Selected: <span className="value-code">{modelId}</span>
+          {current && current.name !== modelId && ` — ${current.name}`}
+        </div>
+      )}
       <input
+        ref={inputRef}
         type="text"
         className="model-picker-input"
         disabled={disabled}
@@ -376,6 +386,11 @@ function CatalogModelPicker({ modelId, options, disabled, placeholderNoun, hasKe
         value={query}
         onInput={(e) => { setQuery((e.target as HTMLInputElement).value); setOpen(true); }}
         onFocus={() => setOpen(true)}
+        // A click on the already-focused box toggles the list; the first
+        // click is left to onFocus, which opens it.
+        onMouseDown={(e) => {
+          if (document.activeElement === e.currentTarget) { setOpen((o) => !o); }
+        }}
         onBlur={() => { blurTimer.current = window.setTimeout(() => setOpen(false), 150); }}
       />
       {open && !disabled && (
@@ -398,12 +413,6 @@ function CatalogModelPicker({ modelId, options, disabled, placeholderNoun, hasKe
               </div>
             ))
           )}
-        </div>
-      )}
-      {!open && modelId && (
-        <div className="model-picker-current">
-          Currently: <span className="value-code">{modelId}</span>
-          {current && current.name !== modelId && ` — ${current.name}`}
         </div>
       )}
     </div>
@@ -439,7 +448,7 @@ function OpenRouterEffortSection({ effort, modelId, catalog, options, autoMode, 
   const locked = autoMode || uniformEnabled;
   const current = modelId || OPENROUTER_AUTO_MODEL_ID;
   return (
-    <div>
+    <div className={locked ? 'effort-locked' : undefined}>
       <div className="effort-title">{EFFORT_LABELS[effort]}</div>
       <div className="effort-example">{EFFORT_EXAMPLES[effort]}</div>
       <CatalogModelPicker
@@ -577,14 +586,77 @@ function bedrockTokenLine(token: BedrockTokenStatus): string {
   return 'A token is generated the first time Bedrock is used.';
 }
 
+/** The AWS CLI and AWS profile checks at the top of the profile section,
+ *  with a way to fix each: install the CLI, or run `aws configure` to make a
+ *  first profile. Neither blocks anything, because "Default credential chain"
+ *  also works from environment variables or an instance role
+ *  (`extension/aws-setup.ts`). Silent until something has been checked. */
+function AwsSetupChecks({ status, profiles }: { status: AwsSetupStatus; profiles: string[] }) {
+  const { cliMissing, noProfiles, ready } = awsSetupNotices(status, profiles);
+  const machine = awsSetupMachine(status);
+  const recheck = () => vscode.postMessage({ type: 'refresh_bedrock_profiles' });
+  if (ready) {
+    return (
+      <div className="aws-setup-ok">
+        ✓ AWS CLI found at <span className="value-code">{status.cliPath}</span>
+        {' · '}{profiles.length === 1 ? '1 AWS profile' : `${profiles.length} AWS profiles`} on {machine}.
+      </div>
+    );
+  }
+  if (!cliMissing && !noProfiles) {
+    return null;
+  }
+  return (
+    <div className="aws-setup-notice">
+      {cliMissing && (
+        <div>
+          <p>
+            The AWS CLI is not installed on {machine}. Kōdo doesn't need it to call Bedrock, but it is how you
+            sign in (<span className="value-code">aws sso login</span>) and set up the profiles Kōdo reads
+            (<span className="value-code">aws configure</span>). Installing it opens a terminal that runs AWS's
+            installer for your system and asks for administrator rights.
+          </p>
+          <div className="btn-row">
+            <button onClick={() => vscode.postMessage({ type: 'install_aws_cli' })}>Install AWS CLI</button>
+            <button className="secondary-btn" onClick={recheck}>Check again</button>
+          </div>
+        </div>
+      )}
+      {noProfiles && (
+        <div>
+          <p>
+            No AWS profiles found on {machine}: there is no <span className="value-code">~/.aws/config</span> or{' '}
+            <span className="value-code">~/.aws/credentials</span>.{' '}
+            {cliMissing ? 'Install the AWS CLI, then set one up. ' : 'Set one up with single sign-on, or with an IAM user\'s access key. '}
+            "Default credential chain" still works without one when credentials come from environment variables
+            or an instance role.
+          </p>
+          {!cliMissing && (
+            <div className="btn-row">
+              <button onClick={() => vscode.postMessage({ type: 'run_aws_configure', mode: 'sso' })}>
+                Set up with SSO
+              </button>
+              <button className="secondary-btn" onClick={() => vscode.postMessage({ type: 'run_aws_configure', mode: 'keys' })}>
+                Set up with an access key
+              </button>
+              <button className="secondary-btn" onClick={recheck}>Check again</button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Which AWS credentials Bedrock's short-term token is minted from. Takes the
  *  place of the "API access keys" section every other vendor has: there is
  *  nothing stored to manage, only a profile to point at, and the region is
  *  chosen right below. See kodo/doc/LLM_REGISTRY.md §3b. */
-function BedrockProfileSection({ profile, profiles, token, onChange }: {
+function BedrockProfileSection({ profile, profiles, token, awsSetup, onChange }: {
   profile: string;
   profiles: string[];
   token: BedrockTokenStatus;
+  awsSetup: AwsSetupStatus;
   onChange: (profile: string) => void;
 }) {
   // Picking "Custom" saves nothing until a name is typed, so that choice only
@@ -629,6 +701,7 @@ function BedrockProfileSection({ profile, profiles, token, onChange }: {
         <span className="value-code">bedrock:ListInferenceProfiles</span>, and the models you want must be
         enabled for your account in the Bedrock console.
       </p>
+      <AwsSetupChecks status={awsSetup} profiles={profiles} />
       <select
         className="settings-select model-select"
         aria-label="AWS profile"
@@ -708,7 +781,7 @@ function BedrockEffortSection({ effort, modelId, catalog, options, disabled, has
   onSelect: (modelId: string) => void;
 }) {
   return (
-    <div>
+    <div className={disabled ? 'effort-locked' : undefined}>
       <div className="effort-title">{EFFORT_LABELS[effort]}</div>
       <div className="effort-example">{EFFORT_EXAMPLES[effort]}</div>
       <CatalogModelPicker
@@ -739,7 +812,7 @@ function BedrockEffortSection({ effort, modelId, catalog, options, disabled, has
  * Auto mode — Bedrock has no router pseudo-model, so every effort tier names
  * a concrete model or inference profile. */
 function BedrockVendorPanel({
-  modelsByVendor, catalog, region, profile, profiles, token, onSetRegion, onSetProfile, onRefreshCatalog,
+  modelsByVendor, catalog, region, profile, profiles, token, awsSetup, onSetRegion, onSetProfile, onRefreshCatalog,
   cloudUniform, onSetCloudUniformEnabled, onSetCloudUniformModel,
 }: {
   modelsByVendor: Record<string, string>;
@@ -748,6 +821,7 @@ function BedrockVendorPanel({
   profile: string;
   profiles: string[];
   token: BedrockTokenStatus;
+  awsSetup: AwsSetupStatus;
   onSetRegion: (region: string) => void;
   onSetProfile: (profile: string) => void;
   onRefreshCatalog: () => void;
@@ -776,7 +850,7 @@ function BedrockVendorPanel({
         each vendor separately. Pick a region, then assign one of its models — or a cross-region inference
         profile — to each level of effort.
       </p>
-      <BedrockProfileSection profile={profile} profiles={profiles} token={token} onChange={onSetProfile} />
+      <BedrockProfileSection profile={profile} profiles={profiles} token={token} awsSetup={awsSetup} onChange={onSetProfile} />
       <hr className="section-divider" />
       <BedrockRegionSection region={region} onChange={onSetRegion} />
       <hr className="section-divider" />
@@ -854,6 +928,8 @@ interface CloudVendorSectionProps {
   bedrockProfile: string;
   bedrockProfiles: string[];
   bedrockToken: BedrockTokenStatus;
+  /** The AWS CLI and profile checks (see AwsSetupChecks). */
+  awsSetup: AwsSetupStatus;
   onSetBedrockProfile: (profile: string) => void;
   onRefreshBedrockCatalog: () => void;
   /** vendor -> its "use one model for all effort levels" shortcut state
@@ -869,7 +945,7 @@ export function CloudVendorSection({
   vendor, cloudRegistry, modelsByVendor, keysByVendor, onAddKey, metaContributorTier, onSetMetaContributorTier,
   openRouterCatalog, openRouterAutoMode, onSetOpenRouterAutoMode, onRefreshOpenRouterCatalog,
   bedrockCatalog, bedrockRegion, onSetBedrockRegion, onRefreshBedrockCatalog,
-  bedrockProfile, bedrockProfiles, bedrockToken, onSetBedrockProfile,
+  bedrockProfile, bedrockProfiles, bedrockToken, awsSetup, onSetBedrockProfile,
   cloudUniform, onSetCloudUniformEnabled, onSetCloudUniformModel,
 }: CloudVendorSectionProps) {
   const uniform = cloudUniform[vendor] ?? EMPTY_CLOUD_UNIFORM;
@@ -904,6 +980,7 @@ export function CloudVendorSection({
         profile={bedrockProfile}
         profiles={bedrockProfiles}
         token={bedrockToken}
+        awsSetup={awsSetup}
         onSetRegion={onSetBedrockRegion}
         onSetProfile={onSetBedrockProfile}
         onRefreshCatalog={onRefreshBedrockCatalog}

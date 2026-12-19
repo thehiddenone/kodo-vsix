@@ -166,7 +166,7 @@ It's a stubborn bet. It isn't proven. It's being worked on anyway, slowly, on or
 - **This extension**: [github.com/thehiddenone/kodo-vsix](https://github.com/thehiddenone/kodo-vsix), published on the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=StanislavMorozov.vs-kodo).
 - **Licence**: Apache 2.0.
 
-Building from source needs Node.js 24 and VS Code ≥ 1.90; `npm install`, then **F5** launches an Extension Development Host. Set `KODO_DEV_PATH` to a local `kodo` checkout to install the server editable from source instead of from PyPI. The extension is TypeScript throughout, bundled with esbuild, with a Preact UI in the webviews.
+Building from source needs Node.js 24 and VS Code ≥ 1.90; `npm install`, then **F5** launches an Extension Development Host. Set `KODO_DEV_PATH` to a local `kodo` checkout to install the server editable from source instead of from PyPI. Code changes reach the server live; when the checkout's `[project]` tables in `pyproject.toml` change (a new dependency or script), the next activation stops the shared server and re-runs the editable install. The extension is TypeScript throughout, bundled with esbuild, with a Preact UI in the webviews.
 
 ```bash
 npm install

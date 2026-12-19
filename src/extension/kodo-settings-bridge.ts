@@ -23,7 +23,6 @@ import {
   pruneMissingCloudKeys,
   pushCloudAiSettingsState,
   refreshBedrockCatalog,
-  refreshBedrockProfiles,
   refreshOpenRouterCatalog,
   setBedrockProfile,
   setBedrockRegion,
@@ -33,6 +32,7 @@ import {
   setMetaContributorTier,
   setOpenRouterAutoMode,
 } from './cloud-ai-settings';
+import { installAwsCli, recheckAwsSetup, runAwsConfigure } from './aws-setup';
 import { fetchHarborOptionsForPanel } from './benchmark';
 import { refreshCloudCatalog, refreshCloudCatalogSilently } from './cloud-catalog';
 import { sendControl, sendControlAwait } from './control-send';
@@ -1162,11 +1162,17 @@ async function onKodoSettingsMessage(msg: KodoSettingsMessage): Promise<void> {
     return;
   }
   if (msg.type === 'refresh_bedrock_profiles') {
-    try {
-      await refreshBedrockProfiles();
-    } catch {
-      // The dropdown keeps what it has, and the Custom box still works.
-    }
+    // Also looks for the AWS CLI again. A failed profile list leaves the
+    // dropdown with what it has, and the Custom box still works.
+    await recheckAwsSetup();
+    return;
+  }
+  if (msg.type === 'install_aws_cli') {
+    await installAwsCli();
+    return;
+  }
+  if (msg.type === 'run_aws_configure') {
+    runAwsConfigure(msg.mode === 'keys' ? 'keys' : 'sso');
     return;
   }
   if (msg.type === 'refresh_bedrock_catalog') {

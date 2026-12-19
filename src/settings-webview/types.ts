@@ -555,6 +555,18 @@ export interface BedrockTokenStatus {
   error: string;
 }
 
+/** Mirrors `AwsSetupStatus` in `llm-registry-types.ts`: the AWS CLI and
+ *  profile checks on the server's machine. */
+export interface AwsSetupStatus {
+  cliChecked: boolean;
+  /** `''` when the CLI is not installed. */
+  cliPath: string;
+  /** The profile list has been fetched, so an empty one means none exist. */
+  profilesListed: boolean;
+  /** Named under Remote-SSH and the like; `''` for a local window. */
+  remoteHost: string;
+}
+
 /** One invocable AWS Bedrock target from the server's fetched/cached catalog
  * (kodo/doc/LLM_REGISTRY.md §3b) -- a fourth registry shape, and the only
  * region-scoped one, completed server-side from Kōdo's Bedrock table (AWS's
@@ -750,6 +762,8 @@ export interface KodoSettingsState {
   bedrockProfiles: string[];
   /** The state of the stored token; never the token itself. */
   bedrockToken: BedrockTokenStatus;
+  /** The AWS CLI and profile checks shown above the profile picker. */
+  awsSetup: AwsSetupStatus;
   /** vendor -> its "use one model for all effort levels" shortcut state. See
    * CloudUniformEntry. */
   cloudUniform: Record<string, CloudUniformEntry>;
@@ -906,6 +920,8 @@ export type OutboundMessage =
   | { type: 'set_bedrock_region'; region: string }
   | { type: 'set_bedrock_profile'; profile: string }
   | { type: 'refresh_bedrock_profiles' }
+  | { type: 'install_aws_cli' }
+  | { type: 'run_aws_configure'; mode: 'sso' | 'keys' }
   | { type: 'refresh_bedrock_catalog' }
   | { type: 'refresh_cloud_catalog'; vendor: string }
   | { type: 'set_cloud_uniform_enabled'; vendor: string; enabled: boolean }

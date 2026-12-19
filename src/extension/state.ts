@@ -7,7 +7,7 @@
  */
 
 import type * as vscode from 'vscode';
-import type { BedrockModelInfo, BedrockTokenStatus, CloudRegistry, KnobDefs, LlamaArgSpec, LocalDownloadState, LocalRegistryEntry, OpenRouterModelInfo, SamplingParamSpec, ThinkingFamilies } from '../llm-registry-types';
+import type { AwsSetupStatus, BedrockModelInfo, BedrockTokenStatus, CloudRegistry, KnobDefs, LlamaArgSpec, LocalDownloadState, LocalRegistryEntry, OpenRouterModelInfo, SamplingParamSpec, ThinkingFamilies } from '../llm-registry-types';
 import type { LaunchOutcome } from '../server-attach-policy';
 import type { ServerLauncher } from '../server-launcher';
 import type { SessionController } from '../session/controller';
@@ -103,6 +103,9 @@ interface WindowState {
   // What the Bedrock tab shows about the token in SecretStorage, never the
   // token itself. Written by extension/bedrock-token.ts.
   bedrockTokenState: BedrockTokenStatus;
+  // The AWS CLI and profile checks the Bedrock tab shows. Written by
+  // extension/aws-setup.ts (the CLI) and cloud-ai-settings.ts (profiles).
+  awsSetupState: AwsSetupStatus;
   activeCloudVendorState: string;
   localRegistryState: LocalRegistryEntry[];
   activeLocalModelState: string;
@@ -227,6 +230,7 @@ export const state: WindowState = {
   bedrockTierDefaultsState: {},
   bedrockProfilesState: [],
   bedrockTokenState: { hasToken: false, expiresAt: 0, error: '' },
+  awsSetupState: { cliChecked: false, cliPath: '', profilesListed: false, remoteHost: '' },
   activeCloudVendorState: DEFAULT_CLOUD_VENDOR,
   localRegistryState: [],
   activeLocalModelState: '',

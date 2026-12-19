@@ -4,6 +4,7 @@
  *  of these same shapes (see `session/types.ts`'s doc comment on why host and
  *  webview sides duplicate small wire types rather than share one module). */
 
+import type { AwsConfigureMode } from '../aws-cli';
 import type { ApiKeyEntry } from '../cloud-credentials';
 import type { HfTokenEntry } from '../hf-tokens';
 import type {
@@ -16,6 +17,7 @@ import type {
   LocalRegistryEntry,
   BedrockModelInfo,
   BedrockTokenStatus,
+  AwsSetupStatus,
   OpenRouterModelInfo,
   SamplingParamSpec,
 } from '../llm-registry-types';
@@ -600,6 +602,8 @@ export interface KodoSettingsState {
   bedrockProfiles: string[];
   /** The state of the stored token; never the token itself. */
   bedrockToken: BedrockTokenStatus;
+  /** The AWS CLI and profile checks shown above the profile picker. */
+  awsSetup: AwsSetupStatus;
   /** vendor -> its "use one model for all effort levels" shortcut state
    * (kodo/doc/SETTINGS.md's `models.cloud_uniform`). See CloudUniformEntry. */
   cloudUniform: Record<string, CloudUniformEntry>;
@@ -680,7 +684,10 @@ export type KodoSettingsMessage =
   | { type: 'refresh_openrouter_catalog' }
   | { type: 'set_bedrock_region'; region: string }
   | { type: 'set_bedrock_profile'; profile: string }
+  /** Re-lists the AWS profiles and looks for the AWS CLI again. */
   | { type: 'refresh_bedrock_profiles' }
+  | { type: 'install_aws_cli' }
+  | { type: 'run_aws_configure'; mode: AwsConfigureMode }
   | { type: 'refresh_bedrock_catalog' }
   | { type: 'refresh_cloud_catalog'; vendor: string }
   | { type: 'set_cloud_uniform_enabled'; vendor: string; enabled: boolean }

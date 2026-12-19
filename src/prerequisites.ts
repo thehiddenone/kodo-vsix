@@ -58,7 +58,8 @@ export function findOnPath(
   return null;
 }
 
-function isExecutableFile(file: string): boolean {
+/** A regular file this process may execute (on Windows, any existing file). */
+export function isExecutableFile(file: string): boolean {
   try {
     if (!fs.statSync(file).isFile()) {
       return false;

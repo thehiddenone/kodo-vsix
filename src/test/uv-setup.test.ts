@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 
-import { UV_RETRY_DELAYS_MS, compareVersions, retryAsync } from '../uv-setup';
+import { UV_RETRY_DELAYS_MS, compareVersions, devInstallFingerprint, retryAsync } from '../uv-setup';
 
 // Pure version-comparison logic backing the py-kodo upgrade-on-extension-update
 // check — no VS Code window / venv / uv needed, so these run instantly and
@@ -109,6 +109,65 @@ suite('uv-setup', () => {
       );
       assert.strictEqual(result, '0.1.11');
       assert.strictEqual(attempt, 3);
+    });
+  });
+  // Decides when a KODO_DEV_PATH editable install must be re-synced: a stale
+  // one lacked a dependency added after it was installed (Bedrock tokens).
+  suite('devInstallFingerprint', () => {
+    const PYPROJECT = [
+      '[build-system]',
+      'requires = ["hatchling"]',
+      '',
+      '[project]',
+      'name = "py-kodo"',
+      'version = "0.7.41"',
+      'dependencies = [',
+      '    "aiohttp>=3.14.0",',
+      '    "botocore[crt]>=1.43.73",',
+      ']',
+      '',
+      '[project.scripts]',
+      'kodo = "kodo.__main__:main"',
+      '',
+      '[tool.ruff]',
+      'line-length = 120',
+    ].join('\n');
+    const fp = (toml: string, devPath = '/src/kodo'): string => devInstallFingerprint(toml, devPath);
+
+    test('the same checkout gives the same fingerprint', () => {
+      assert.strictEqual(fp(PYPROJECT), fp(PYPROJECT));
+    });
+
+    test('a new dependency changes it', () => {
+      const added = PYPROJECT.replace('    "aiohttp>=3.14.0",', '    "aiohttp>=3.14.0",\n    "aws-bedrock-token-generator>=1.1.0",');
+      assert.notStrictEqual(fp(added), fp(PYPROJECT));
+    });
+
+    test('a changed extra on an existing dependency changes it', () => {
+      assert.notStrictEqual(fp(PYPROJECT.replace('botocore[crt]', 'botocore')), fp(PYPROJECT));
+    });
+
+    test('a new console script changes it', () => {
+      const added = PYPROJECT.replace('kodo = "kodo.__main__:main"', 'kodo = "kodo.__main__:main"\nkodo-x = "kodo.x:main"');
+      assert.notStrictEqual(fp(added), fp(PYPROJECT));
+    });
+
+    test('a version bump alone does not change it', () => {
+      assert.strictEqual(fp(PYPROJECT.replace('0.7.41', '0.7.42')), fp(PYPROJECT));
+    });
+
+    test('tables outside [project] do not change it', () => {
+      assert.strictEqual(fp(PYPROJECT.replace('line-length = 120', 'line-length = 100')), fp(PYPROJECT));
+      assert.strictEqual(fp(PYPROJECT.replace('requires = ["hatchling"]', 'requires = ["hatchling>=1"]')), fp(PYPROJECT));
+    });
+
+    test('blank lines, trailing spaces and CRLF do not change it', () => {
+      const noisy = PYPROJECT.replace('[project.scripts]', '\n\n[project.scripts]   ').replace(/\n/g, '\r\n');
+      assert.strictEqual(fp(noisy), fp(PYPROJECT));
+    });
+
+    test('a different checkout changes it', () => {
+      assert.notStrictEqual(fp(PYPROJECT, '/elsewhere/kodo'), fp(PYPROJECT));
     });
   });
 });

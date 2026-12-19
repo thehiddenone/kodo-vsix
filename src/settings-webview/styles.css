@@ -1177,6 +1177,15 @@
     /* --- Cloud AI vendor tabs (former standalone Cloud AI Settings panel) --- */
     #no-keys-msg { color: var(--vscode-descriptionForeground); font-size: 0.9em; padding: 6px 0; }
     .effort-title { font-weight: 600; margin-bottom: 4px; font-size: 0.95em; }
+    /* An effort row overridden by the "use one model for all effort levels"
+       shortcut: the whole row is greyed, not just its (already disabled)
+       control, so it plainly reads as inactive. */
+    .effort-locked {
+      opacity: 0.4;
+      filter: grayscale(1);
+      pointer-events: none;
+      user-select: none;
+    }
     .effort-example {
       font-size: 0.85em;
       font-style: italic;
@@ -1204,6 +1213,27 @@
       color: var(--vscode-descriptionForeground);
     }
     .bedrock-token-error { color: var(--vscode-errorForeground); }
+    .aws-setup-ok {
+      margin: 0 0 10px;
+      font-size: 0.88em;
+      color: var(--vscode-descriptionForeground);
+    }
+    .aws-setup-notice {
+      margin: 0 0 12px;
+      padding: 8px 10px;
+      border-radius: 3px;
+      font-size: 0.92em;
+      line-height: 1.5;
+      background: rgba(215, 186, 125, 0.12);
+      border-left: 3px solid #d7ba7d;
+    }
+    .aws-setup-notice p { margin: 0 0 4px; }
+    .aws-setup-notice .btn-row { margin: 6px 0 4px; }
+    .aws-setup-notice > div + div {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, #444));
+    }
     .catalog-refresh-error { color: var(--vscode-errorForeground); }
     .model-detail {
       margin-top: 8px;
@@ -1285,9 +1315,12 @@
     .hf-search-option.active .hf-search-option-details { color: inherit; opacity: 0.8; }
 
     /* --- OpenRouter model picker: search-as-you-type over ~414 models --- */
-    .model-picker { position: relative; max-width: 420px; }
+    /* The width cap sits on the input and dropdown, not the wrapper, so the
+       "Selected:" line above them can use the full row width. */
+    .model-picker { position: relative; }
     .model-picker-input {
       width: 100%;
+      max-width: 420px;
       box-sizing: border-box;
       padding: 3px 5px;
       background: var(--vscode-dropdown-background);
@@ -1304,6 +1337,7 @@
       top: calc(100% + 2px);
       left: 0;
       right: 0;
+      max-width: 420px;
       max-height: 260px;
       overflow-y: auto;
       background: var(--vscode-dropdown-background);
@@ -1333,8 +1367,8 @@
       font-size: 0.88em;
     }
     .model-picker-current {
-      margin-top: 6px;
-      font-size: 0.85em;
+      margin-bottom: 6px;
+      font-size: calc(0.85em + 2px);
       color: var(--vscode-descriptionForeground);
     }
     .model-picker-current .value-code { color: var(--vscode-foreground); }

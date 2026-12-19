@@ -230,6 +230,7 @@ export function App() {
             bedrockProfile={state.bedrockProfile}
             bedrockProfiles={state.bedrockProfiles}
             bedrockToken={state.bedrockToken}
+            awsSetup={state.awsSetup}
             onSetBedrockProfile={(profile) => vscode.postMessage({ type: 'set_bedrock_profile', profile })}
             onRefreshBedrockCatalog={() => vscode.postMessage({ type: 'refresh_bedrock_catalog' })}
             cloudUniform={state.cloudUniform}

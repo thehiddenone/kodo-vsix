@@ -42,6 +42,7 @@ export const initial: KodoSettingsState = {
   bedrockProfile: '',
   bedrockProfiles: [],
   bedrockToken: { hasToken: false, expiresAt: 0, error: '' },
+  awsSetup: { cliChecked: false, cliPath: '', profilesListed: false, remoteHost: '' },
   cloudUniform: {},
   localRegistry: [],
   llamaServerOverridePath: null,
@@ -155,6 +156,9 @@ export function reducer(state: KodoSettingsState, action: Action): KodoSettingsS
   }
   if (data.bedrockToken && typeof data.bedrockToken === 'object') {
     next.bedrockToken = data.bedrockToken;
+  }
+  if (data.awsSetup && typeof data.awsSetup === 'object') {
+    next.awsSetup = data.awsSetup;
   }
   if (data.cloudUniform && typeof data.cloudUniform === 'object') {
     next.cloudUniform = data.cloudUniform;

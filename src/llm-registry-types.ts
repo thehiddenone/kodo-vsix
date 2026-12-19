@@ -111,6 +111,22 @@ export interface BedrockTokenStatus {
   error: string;
 }
 
+/** What the Bedrock tab shows about the AWS setup on the machine the server
+ *  runs on (`extension/aws-setup.ts`): the CLI, and whether the server's
+ *  profile list has come back, so an empty list means "no profiles" rather
+ *  than "not asked yet". */
+export interface AwsSetupStatus {
+  /** The CLI has been looked for at least once. */
+  cliChecked: boolean;
+  /** Absolute path of the AWS CLI; `''` when it is not installed. */
+  cliPath: string;
+  /** `bedrock.profiles.list` has answered, so `bedrockProfiles` is real. */
+  profilesListed: boolean;
+  /** The machine's name under Remote-SSH and the like, where "this machine"
+   *  is ambiguous; `''` for a local window. */
+  remoteHost: string;
+}
+
 /**
  * One invocable AWS Bedrock target from the server's fetched/cached catalog
  * (kodo/doc/LLM_REGISTRY.md §3b) — a **fourth** registry shape, alongside

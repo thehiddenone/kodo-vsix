@@ -326,7 +326,10 @@ export class ServerLauncher {
           this.output,
           `[launch] ${plan.reason} — the running kodo-server must stop before py-kodo can be upgraded in place`,
         );
-        await requestServerShutdown(disc, this.output, `py-kodo upgrade to ${plan.extensionVersion}`);
+        const shutdownReason = process.env['KODO_DEV_PATH']
+          ? 'dev editable install re-sync'
+          : `py-kodo upgrade to ${plan.extensionVersion}`;
+        await requestServerShutdown(disc, this.output, shutdownReason);
         // Fall through to the spawn path: `ensureKodoEnvironment` performs the
         // upgrade, then we start a fresh server on the new backend. Other
         // windows' WsClients reconnect to it on their own.

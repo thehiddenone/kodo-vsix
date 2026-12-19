@@ -620,8 +620,8 @@ function buildHtml(): string {
       font-size: 0.88em;
     }
     .model-picker-current {
-      margin-top: 4px;
-      font-size: 0.8em;
+      margin-bottom: 4px;
+      font-size: calc(0.8em + 2px);
       color: var(--vscode-descriptionForeground);
       overflow-wrap: anywhere;
     }
@@ -1186,6 +1186,9 @@ function buildHtml(): string {
     // scopes it to one picker — 'openrouter|uniform', 'bedrock|high', … — so
     // switching vendors or tiers always starts clean.
     let _pickerUi = { key: '', query: '', open: false };
+    // Set while renderCards() puts focus back into a rebuilt search box, so
+    // that refocus keeps the list as it was instead of opening it.
+    let _restoringPickerFocus = false;
 
     // Plain <select> over a compiled-in vendor's short model list. Mirrors
     // EffortSection/UniformModelSelect in CloudVendorSection.tsx, including
@@ -1234,7 +1237,7 @@ function buildHtml(): string {
       const current = document.createElement('div');
       current.className = 'model-picker-current';
       if (modelId) {
-        current.appendChild(document.createTextNode('Currently: '));
+        current.appendChild(document.createTextNode('Selected: '));
         const code = document.createElement('span');
         code.className = 'value-code';
         code.textContent = modelId;
@@ -1248,7 +1251,7 @@ function buildHtml(): string {
       function refresh() {
         const open = _pickerUi.key === key && _pickerUi.open;
         dropdown.style.display = open ? '' : 'none';
-        current.style.display = open || !modelId ? 'none' : '';
+        current.style.display = modelId ? '' : 'none';
         if (!open) { return; }
         const q = (_pickerUi.query || '').trim().toLowerCase();
         const matches = (q
@@ -1286,6 +1289,9 @@ function buildHtml(): string {
           row.addEventListener('mousedown', e => {
             e.preventDefault();
             _pickerUi = { key: '', query: '', open: false };
+            // Drop focus too, so the re-render this pick triggers does not
+            // put it back in the box (and reopen the list).
+            input.blur();
             onSelect(m.id);
           });
           dropdown.appendChild(row);
@@ -1297,7 +1303,16 @@ function buildHtml(): string {
         refresh();
       });
       input.addEventListener('focus', () => {
+        if (_restoringPickerFocus) { return; }
         _pickerUi = { key, query: input.value, open: true };
+        refresh();
+      });
+      // A click on the already-focused box toggles the list; the first click
+      // is left to the focus listener, which opens it.
+      input.addEventListener('mousedown', () => {
+        if (document.activeElement !== input) { return; }
+        const open = _pickerUi.key === key && _pickerUi.open;
+        _pickerUi = { key, query: input.value, open: !open };
         refresh();
       });
       input.addEventListener('blur', () => {
@@ -1308,9 +1323,9 @@ function buildHtml(): string {
         }, 150);
       });
 
+      wrap.appendChild(current);
       wrap.appendChild(input);
       wrap.appendChild(dropdown);
-      wrap.appendChild(current);
       refresh();
       return wrap;
     }
@@ -1443,7 +1458,8 @@ function buildHtml(): string {
       if (focusedPicker) {
         const input = footer.querySelector('[data-picker-key="' + focusedPicker + '"]');
         if (input) {
-          input.focus();
+          _restoringPickerFocus = true;
+          try { input.focus(); } finally { _restoringPickerFocus = false; }
           input.setSelectionRange(input.value.length, input.value.length);
         }
       }

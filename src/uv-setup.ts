@@ -40,6 +40,7 @@
  */
 
 import * as childProcess from 'child_process';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as https from 'https';
 import * as os from 'os';
@@ -158,6 +159,125 @@ function utilBinPath(spec: UtilSpec): string {
 
 export function kodoVenvDir(): string {
   return path.join(kodoDir(), 'venv');
+}
+
+/**
+ * Where a dev editable install records what it was installed from — see
+ * {@link devInstallFingerprint}. Inside the venv, so rebuilding the venv
+ * discards it along with the install it describes.
+ */
+function devInstallMarkerPath(): string {
+  return path.join(kodoVenvDir(), '.kodo-dev-install');
+}
+
+/**
+ * What a dev editable install of `py-kodo` depends on, as one hash: the
+ * checkout's path and every line of `pyproject.toml`'s `[project]` table and
+ * its `[project.*]` subtables (dependencies, optional dependencies, scripts,
+ * `requires-python`), except `version`.
+ *
+ * An editable install picks up code changes live but materialises
+ * dependencies and console scripts once, at `uv pip install -e` time. Without
+ * a re-sync a dependency added to the checkout after that never reaches the
+ * venv: the AWS token helper died on `import aws_bedrock_token_generator` in
+ * a venv installed at 0.5.32. `version` is left out so a release bump alone
+ * doesn't restart the shared server; a comment edit inside the dependency
+ * list does change the hash, which costs one harmless re-sync.
+ *
+ * A line-based reading of TOML, not a parser: a table header is a line that
+ * is nothing but `[name]` or `[[name]]`, which no value line in a
+ * `pyproject.toml` dependency list is.
+ */
+export function devInstallFingerprint(pyprojectToml: string, devPath: string): string {
+  const header = /^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(#.*)?$/;
+  const kept: string[] = [];
+  let table = '';
+  for (const raw of pyprojectToml.split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    const match = header.exec(line);
+    if (match) {
+      table = match[1];
+    }
+    const inProject = table === 'project' || table.startsWith('project.');
+    if (!inProject || line.trim() === '') {
+      continue;
+    }
+    if (table === 'project' && /^\s*version\s*=/.test(line)) {
+      continue;
+    }
+    kept.push(line);
+  }
+  return crypto
+    .createHash('sha256')
+    .update(path.resolve(devPath))
+    .update('\0')
+    .update(kept.join('\n'))
+    .digest('hex');
+}
+
+/**
+ * The fingerprint of the checkout at *devPath*, or `null` when its
+ * `pyproject.toml` can't be read (a wrong `KODO_DEV_PATH`): with no evidence
+ * either way, the install is left as it is.
+ */
+function currentDevFingerprint(devPath: string, out: vscode.OutputChannel): string | null {
+  const pyproject = path.join(devPath, 'pyproject.toml');
+  try {
+    return devInstallFingerprint(fs.readFileSync(pyproject, 'utf-8'), devPath);
+  } catch (e) {
+    log(out, `[uv] Cannot read ${pyproject} (${e instanceof Error ? e.message : String(e)}) — dev install left as is`);
+    return null;
+  }
+}
+
+/** The fingerprint the dev install was made from, or `null` if none was recorded. */
+function recordedDevFingerprint(): string | null {
+  try {
+    return fs.readFileSync(devInstallMarkerPath(), 'utf-8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+function recordDevFingerprint(fingerprint: string, out: vscode.OutputChannel): void {
+  try {
+    fs.writeFileSync(devInstallMarkerPath(), `${fingerprint}\n`, 'utf-8');
+  } catch (e) {
+    // Not fatal: the next activation re-syncs once more and tries again.
+    log(out, `[uv] WARNING: could not record the dev install fingerprint (${e instanceof Error ? e.message : String(e)})`);
+  }
+}
+
+/**
+ * Is the dev editable install out of step with its checkout? `false` when the
+ * checkout can't be read. An install with no recorded fingerprint counts as
+ * stale: it predates this check, and a venv installed long ago is exactly
+ * the one most likely to be missing dependencies.
+ */
+function devInstallIsStale(devPath: string, out: vscode.OutputChannel): boolean {
+  const current = currentDevFingerprint(devPath, out);
+  return current !== null && current !== recordedDevFingerprint();
+}
+
+/**
+ * Re-runs the editable install from *devPath* so the venv gains whatever the
+ * checkout's `[project]` tables now ask for, then records the fingerprint.
+ * Like an upgrade, it must not run under a live server: `planKodoUpgrade`
+ * reports a stale dev install so the launcher stops the server first.
+ */
+async function resyncDevInstall(
+  uvExec: string,
+  venv: string,
+  devPath: string,
+  out: vscode.OutputChannel,
+): Promise<void> {
+  const fingerprint = currentDevFingerprint(devPath, out);
+  if (fingerprint === null) {
+    return;
+  }
+  await pipInstallWithRetries(uvExec, ['--reinstall-package', 'py-kodo', '-e', devPath], venv, out);
+  recordDevFingerprint(fingerprint, out);
+  log(out, `[uv] Re-synced the dev editable install from ${devPath}`);
 }
 
 /**
@@ -715,6 +835,10 @@ async function installKodo(uvExec: string, venv: string, out: vscode.OutputChann
   if (kodoSrc) {
     log(out, `[uv] KODO_DEV_PATH=${kodoSrc} — installing kodo editable from that checkout (dev mode)`);
     await pipInstallWithRetries(uvExec, ['-e', kodoSrc], venv, out);
+    const fingerprint = currentDevFingerprint(kodoSrc, out);
+    if (fingerprint !== null) {
+      recordDevFingerprint(fingerprint, out);
+    }
     return;
   }
 
@@ -966,11 +1090,18 @@ async function ensureKodoEnvironmentLocked(out: vscode.OutputChannel): Promise<s
     } else if (!devPath) {
       log(out, `[uv] Branch: py-kodo ${installedVersion} already installed, KODO_DEV_PATH unset -> version check`);
       await maybeUpgradeKodo(uvExec, venv, installedVersion, out);
+    } else if (devInstallIsStale(devPath, out)) {
+      log(
+        out,
+        `[uv] Branch: py-kodo ${installedVersion} already installed, KODO_DEV_PATH=${devPath} set, ` +
+        "checkout's [project] tables changed since the install -> re-syncing the editable install",
+      );
+      await resyncDevInstall(uvExec, venv, devPath, out);
     } else {
       log(
         out,
         `[uv] Branch: py-kodo ${installedVersion} already installed, KODO_DEV_PATH=${devPath} set -> ` +
-        'skipping version check (dev editable install is not PyPI-versioned)',
+        'dev editable install is in step with its checkout',
       );
     }
   } catch (e) {
@@ -987,7 +1118,11 @@ async function ensureKodoEnvironmentLocked(out: vscode.OutputChannel): Promise<s
 
 /** The outcome of {@link planKodoUpgrade}. */
 export interface KodoUpgradePlan {
-  /** Is the installed `py-kodo` older than this extension? */
+  /**
+   * Must `py-kodo` be reinstalled under a stopped server? Yes when it is older
+   * than this extension, or, with `KODO_DEV_PATH` set, when the editable
+   * install is out of step with its checkout ({@link devInstallFingerprint}).
+   */
   needsUpgrade: boolean;
   /** Installed `py-kodo` version, or `null` if absent/undeterminable. */
   installedVersion: string | null;
@@ -1039,9 +1174,6 @@ export function planKodoUpgrade(out: vscode.OutputChannel): KodoUpgradePlan {
     return no('could not read this extension\'s own version');
   }
   const devPath = process.env['KODO_DEV_PATH'];
-  if (devPath) {
-    return no(`KODO_DEV_PATH=${devPath} is set — dev editable installs are not PyPI-versioned`);
-  }
   const uvMeta = readUtilJson(UV_SPEC.name);
   if (uvMeta === null || !fs.existsSync(uvMeta.path)) {
     return no('uv is not installed yet — nothing has been bootstrapped to upgrade');
@@ -1058,6 +1190,18 @@ export function planKodoUpgrade(out: vscode.OutputChannel): KodoUpgradePlan {
   }
   if (installedVersion === null) {
     return no('py-kodo is not installed in the venv — this is a first install, not an upgrade');
+  }
+  if (devPath) {
+    // Dev editable installs are not PyPI-versioned; what goes stale is the
+    // dependency set, so the comparison is against the checkout instead.
+    return devInstallIsStale(devPath, out)
+      ? {
+        needsUpgrade: true,
+        installedVersion,
+        extensionVersion,
+        reason: `KODO_DEV_PATH=${devPath} is set and its [project] tables changed since the editable install`,
+      }
+      : { ...no(`KODO_DEV_PATH=${devPath} is set and the editable install is in step with it`), installedVersion };
   }
   if (compareVersions(extensionVersion, installedVersion) <= 0) {
     return {

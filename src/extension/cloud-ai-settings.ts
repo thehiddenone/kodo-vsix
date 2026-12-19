@@ -10,7 +10,7 @@ import { kodoDiagnostics } from '../diagnostics';
 import { makeRequest, makeResponse } from '../envelope';
 import type { Envelope } from '../envelope';
 import { KodoSettingsPanel } from '../settings-panel/panel';
-import type { BedrockTokenStatus, CloudRegistry, CloudUniformEntry, EffortLevel } from '../llm-registry-types';
+import type { AwsSetupStatus, BedrockTokenStatus, CloudRegistry, CloudUniformEntry, EffortLevel } from '../llm-registry-types';
 import type { SidebarState } from '../sidebar-provider';
 import { getBedrockToken, isBedrockInUse, syncBedrockToken } from './bedrock-token';
 import { sendControl, sendControlAwait } from './control-send';
@@ -92,6 +92,7 @@ export function cloudAiStateForPanel(): {
   bedrockProfile: string;
   bedrockProfiles: string[];
   bedrockToken: BedrockTokenStatus;
+  awsSetup: AwsSetupStatus;
   cloudUniform: Record<string, CloudUniformEntry>;
 } {
   return {
@@ -106,6 +107,7 @@ export function cloudAiStateForPanel(): {
     bedrockProfile: readBedrockProfile(),
     bedrockProfiles: state.bedrockProfilesState,
     bedrockToken: state.bedrockTokenState,
+    awsSetup: state.awsSetupState,
     cloudUniform: readCloudUniform(),
   };
 }
@@ -276,11 +278,14 @@ async function reloadForNewBedrockIdentity(): Promise<void> {
   }
 }
 
-/** The AWS profiles on the server's machine, for the Bedrock tab's dropdown. */
+/** The AWS profiles on the server's machine, for the Bedrock tab's dropdown
+ *  and its "no AWS profiles" notice. */
 export async function refreshBedrockProfiles(): Promise<void> {
   const reply = await sendControlAwait('bedrock.profiles.list');
   if (Array.isArray(reply.profiles)) {
     state.bedrockProfilesState = reply.profiles.map(String);
+    // Only now does an empty list mean "no AWS config" on the Bedrock tab.
+    state.awsSetupState = { ...state.awsSetupState, profilesListed: true };
   }
   pushCloudAiSettingsState();
 }
