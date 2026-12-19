@@ -37,8 +37,6 @@ export interface SessionHost {
   readonly active: boolean;
   /** What the user sees this session called (notification text). */
   readonly label: string;
-  /** Column a review companion tab opens in (`ReviewGateController`). */
-  readonly reviewColumn: vscode.ViewColumn;
   setSessionName(name: string): void;
   post(msg: Message): void;
   onMessage(listener: (msg: Message) => void): void;
@@ -53,8 +51,6 @@ export interface SessionHost {
 /** A session shown in a native editor tab. */
 export class PanelSessionHost implements SessionHost {
   readonly placement = 'tab';
-  // Next to the session tab, so the diff never covers the conversation.
-  readonly reviewColumn = vscode.ViewColumn.Beside;
 
   constructor(
     private readonly panel: vscode.WebviewPanel,
@@ -120,9 +116,6 @@ export class PanelSessionHost implements SessionHost {
 /** One session's lease on the docked `kodo.sessionView`. */
 export class DockSessionHost implements SessionHost {
   readonly placement = 'dock';
-  // The dock sits outside the editor area, so there is nothing to open
-  // beside: use the editor group the user was last in instead of splitting.
-  readonly reviewColumn = vscode.ViewColumn.Active;
 
   private attached = true;
   private readonly subscriptions: vscode.Disposable[] = [];

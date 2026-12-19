@@ -156,7 +156,7 @@ export class SessionDock implements vscode.WebviewViewProvider {
         return;
       }
       this.controller = null;
-      await current.handOff();
+      current.handOff();
       openExistingSession(sessionId);
       await this.load('');
     });
@@ -183,7 +183,7 @@ export class SessionDock implements vscode.WebviewViewProvider {
         current.close();
         return;
       }
-      await current.handOff();
+      current.handOff();
       openExistingSession(sessionId);
     });
   }
@@ -258,7 +258,7 @@ export class SessionDock implements vscode.WebviewViewProvider {
     current?.close();
     const inTab = sessionId ? findBySessionId(sessionId) : undefined;
     if (inTab) {
-      await inTab.handOff();
+      inTab.handOff();
     }
     if (this.view !== view) {
       this.pending = sessionId; // the view went away during the hand-off

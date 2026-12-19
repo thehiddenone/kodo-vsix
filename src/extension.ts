@@ -36,7 +36,6 @@ import * as cloudCredentials from './cloud-credentials';
 import { initKodoDiagnostics, kodoDiagnostics, showKodoDiagnostics } from './diagnostics';
 import { makeRequest } from './envelope';
 import type { Envelope } from './envelope';
-import { FileReviewContentProvider, KODO_REVIEW_SCHEME } from './file-review-provider';
 import { startLocalDownloadPolling } from './local-model-downloads';
 import { SidebarProvider } from './sidebar-provider';
 import { DEFAULT_PORT, ServerLauncher, readServerDiscovery } from './server-launcher';
@@ -334,35 +333,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // while the option is on opens in a tab after the control `hello.ack`.
   void applySessionPlacement();
 
-  // Edit Control review gate (WS_PROTOCOL.md §6.5b) — the read-only content
-  // provider backing every session's companion tab, plus the window-wide
-  // listeners fanned out to every open session (each SessionController only
-  // reacts when the event matches its own pending review). Mirrors the
+  // Edit Control review gate (WS_PROTOCOL.md §6.5b) — the window-wide
+  // command fanned out to every open session (each SessionController only
+  // reacts when the request id is its own pending review). Mirrors the
   // linear-scan idiom `findBySessionId`/`findActiveSession` already use —
   // session counts per window are small, so no dedicated registry is needed.
   context.subscriptions.push(
-    vscode.workspace.registerTextDocumentContentProvider(
-      KODO_REVIEW_SCHEME,
-      new FileReviewContentProvider(),
-    ),
-    vscode.window.onDidChangeActiveTextEditor((editor) => {
+    // The DiffPanel's right-click "Add Feedback" (package.json
+    // `webview/context`): VS Code passes the clicked element's
+    // `data-vscode-context`, whose kodoReviewRequestId names the pending
+    // review — and so the one session it belongs to.
+    vscode.commands.registerCommand('kodo.addFeedback', (context?: { kodoReviewRequestId?: unknown }) => {
+      const requestId = typeof context?.kodoReviewRequestId === 'string' ? context.kodoReviewRequestId : '';
       for (const s of state.sessions.values()) {
-        s.handleActiveSelectionChanged(editor);
-      }
-    }),
-    vscode.window.onDidChangeTextEditorSelection((e) => {
-      for (const s of state.sessions.values()) {
-        s.handleActiveSelectionChanged(e.textEditor);
-      }
-    }),
-    vscode.window.tabGroups.onDidChangeTabs((e) => {
-      for (const s of state.sessions.values()) {
-        s.handleTabsChanged(e.closed);
-      }
-    }),
-    vscode.commands.registerCommand('kodo.addFeedback', () => {
-      for (const s of state.sessions.values()) {
-        if (s.tryAddFeedbackFromActiveSelection()) {
+        if (s.tryAddFeedback(requestId)) {
           break;
         }
       }

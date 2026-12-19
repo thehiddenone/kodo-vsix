@@ -609,3 +609,81 @@ suite('reducer — agent review', () => {
     assert.strictEqual(next.session[0].type, 'ask_user');
   });
 });
+
+// The DiffPanel overlay (DiffPanel.tsx): which diff it shows, and that
+// closing it never answers a pending edit review.
+suite('reducer — diff view', () => {
+  const reviewRequest = {
+    type: 'file_review_request' as const,
+    requestId: 'req-1',
+    toolCallId: 'tc-1',
+    toolName: 'edit_file',
+    path: 'src/a.ts',
+    mode: 'modification' as const,
+    oldContent: 'a\n',
+    newContent: 'b\n',
+  };
+
+  test('an edit review opens its diff by itself', () => {
+    const next = reducer(initial, reviewRequest);
+    assert.deepStrictEqual(next.diffView, { kind: 'review' });
+  });
+
+  test('closing the diff hides it but leaves the review pending', () => {
+    const reviewing = reducer(initial, reviewRequest);
+    const next = reducer(reviewing, { type: 'diff_view_close' });
+    assert.strictEqual(next.diffView, null);
+    assert.strictEqual(next.pendingFileReview?.requestId, 'req-1');
+  });
+
+  test('closing the diff drops the selection it held', () => {
+    let state = reducer(initial, reviewRequest);
+    state = reducer(state, { type: 'file_review_selection', hasSelection: true, lineFrom: 1, lineTo: 1, targetedCode: 'b' });
+    state = reducer(state, { type: 'diff_view_close' });
+    assert.strictEqual(state.fileReviewSelection, null);
+  });
+
+  test('"Show diff" re-opens the review diff', () => {
+    let state = reducer(initial, reviewRequest);
+    state = reducer(state, { type: 'diff_view_close' });
+    state = reducer(state, { type: 'diff_view_show_review' });
+    assert.deepStrictEqual(state.diffView, { kind: 'review' });
+  });
+
+  test('"Show diff" does nothing with no review pending', () => {
+    const next = reducer(initial, { type: 'diff_view_show_review' });
+    assert.strictEqual(next.diffView, null);
+  });
+
+  test('deciding the review closes its diff', () => {
+    const reviewing = reducer(initial, reviewRequest);
+    const next = reducer(reviewing, { type: 'file_review_cleared' });
+    assert.strictEqual(next.diffView, null);
+  });
+
+  test('deciding the review leaves an open diff-link view alone', () => {
+    let state = reducer(initial, reviewRequest);
+    state = reducer(state, { type: 'diff_view_open', label: 'x.ts', oldText: 'o', newText: 'n' });
+    state = reducer(state, { type: 'file_review_cleared' });
+    assert.deepStrictEqual(state.diffView, { kind: 'link', label: 'x.ts', oldText: 'o', newText: 'n' });
+  });
+
+  test('a diff link opens with the text the host read', () => {
+    const next = reducer(initial, { type: 'diff_view_open', label: 'x.ts', oldText: 'o', newText: 'n' });
+    assert.deepStrictEqual(next.diffView, { kind: 'link', label: 'x.ts', oldText: 'o', newText: 'n' });
+  });
+
+  test('a review selection anchors the next feedback draft', () => {
+    let state = reducer(initial, reviewRequest);
+    state = reducer(state, { type: 'file_review_selection', hasSelection: true, lineFrom: 2, lineTo: 4, targetedCode: 'x' });
+    state = reducer(state, { type: 'file_review_open_composer' });
+    assert.deepStrictEqual(state.fileReviewComposer, {
+      editingIndex: null,
+      generalFeedback: false,
+      lineFrom: 2,
+      lineTo: 4,
+      targetedCode: 'x',
+      initialText: '',
+    });
+  });
+});

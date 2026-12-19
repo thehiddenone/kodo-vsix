@@ -428,6 +428,7 @@ export function reducer(state: State, action: Action): State {
         fileReviewSelection: null,
         fileReviewDrafts: [],
         fileReviewComposer: null,
+        diffView: null,
         namingSession: false,
         attachedFiles: [],
       };
@@ -877,6 +878,9 @@ export function reducer(state: State, action: Action): State {
         fileReviewSelection: null,
         fileReviewDrafts: [],
         fileReviewComposer: null,
+        // The review's diff opens by itself (replacing any diff-link view):
+        // it is what the user is being asked to decide on.
+        diffView: { kind: 'review' },
         streaming: false,
         awaitingLlm: false,
       };
@@ -887,7 +891,24 @@ export function reducer(state: State, action: Action): State {
         fileReviewSelection: null,
         fileReviewDrafts: [],
         fileReviewComposer: null,
+        // The decided review's diff goes with it; a diff-link view the user
+        // opened meanwhile is theirs to close.
+        diffView: state.diffView?.kind === 'review' ? null : state.diffView,
       };
+    case 'diff_view_open':
+      // A tool call's diff link (DiffPanel.tsx): the host read both files.
+      return {
+        ...state,
+        diffView: { kind: 'link', label: action.label, oldText: action.oldText, newText: action.newText },
+        fileReviewSelection: null,
+      };
+    case 'diff_view_show_review':
+      // The review box's "Show diff" — only meaningful while a review is pending.
+      return state.pendingFileReview === null ? state : { ...state, diffView: { kind: 'review' } };
+    case 'diff_view_close':
+      // [X] only hides the panel; a pending review stays pending. The
+      // selection lived in the panel, so it goes too.
+      return { ...state, diffView: null, fileReviewSelection: null };
     case 'file_review_selection':
       return {
         ...state,
@@ -899,9 +920,10 @@ export function reducer(state: State, action: Action): State {
         },
       };
     case 'file_review_open_composer': {
-      // Sourced from the live selection already pushed by the host — both
-      // the in-panel "+ Add feedback" button and the editor/context menu
-      // command converge on this same action, no payload needed. No live
+      // Sourced from the live selection DiffPanel reports — both the
+      // in-panel "+ Add feedback" button and the diff's right-click
+      // "Add Feedback" item (via the host's add_feedback_draft) converge on
+      // this same action, no payload needed. No live
       // selection (or an empty one) opens the composer in general-feedback
       // mode instead of refusing — "+ Add feedback" is always enabled now.
       const sel = state.fileReviewSelection;
@@ -1419,6 +1441,7 @@ export const initial: State = {
   fileReviewSelection: null,
   fileReviewDrafts: [],
   fileReviewComposer: null,
+  diffView: null,
   autonomous: false,
   effectiveAutonomous: false,
   // Empty until the first `mode_state`: which agent is selected is the

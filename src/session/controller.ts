@@ -19,8 +19,8 @@
  *   - {@link AttachmentManager} — staged prompt attachments.
  *   - {@link PromptGateManager} — the approval/permission/stuck-alert/question
  *     request-response pairs.
- *   - {@link ReviewGateController} — the Edit Control review gate and its
- *     companion editor tab.
+ *   - {@link ReviewGateController} — the Edit Control review gate (its diff
+ *     is the webview's own DiffPanel).
  *   - {@link ModeToggleController} — Autonomous/workflow/Edit/Tool
  *     Control/Thinking level.
  *   - {@link ActivityCache} — stage/tokens/usage/context/file-events/
@@ -133,7 +133,7 @@ export class SessionController {
     const send = (env: Envelope) => this._sendStamped(env);
     this.attachments = new AttachmentManager(post, deps.getProjectRoot);
     this.gates = new PromptGateManager(post);
-    this.review = new ReviewGateController(host, post);
+    this.review = new ReviewGateController(post);
     this.modeToggle = new ModeToggleController(deps.getThinkingContext(null), post, send);
     this.activity = new ActivityCache(host, post);
 
@@ -178,15 +178,9 @@ export class SessionController {
    * leaves the session reserved for this window, exactly as across a reload,
    * and the server replays whatever is still pending (an approval, an edit
    * review) to the next host's connection.
-   *
-   * The review companion tab is closed and awaited first: the next host
-   * reopens the replayed review under the same URIs, and this host's close
-   * landing after that would read to it as the user closing the review tab —
-   * an implicit reject.
    */
-  async handOff(): Promise<void> {
+  handOff(): void {
     this.handingOff = true;
-    await this.review.disposeReviewTab();
     this.host.close();
   }
 
@@ -344,9 +338,6 @@ export class SessionController {
       // when handing off, the next host in this window is about to reclaim it.)
       this._sendStamped(makeRequest('session.release', { session_id: this.sessionId }));
     }
-    // Best-effort: don't leave an orphaned review companion tab behind for a
-    // session that's gone.
-    void this.review.disposeReviewTab();
     this.ws.dispose();
     this.deps.onClosed(this);
   }
@@ -522,12 +513,7 @@ export class SessionController {
         const prevPath = String(msg.prevPath ?? '');
         const newPath = String(msg.newPath ?? '');
         if (prevPath && newPath) {
-          void vscode.commands
-            .executeCommand('vscode.diff', vscode.Uri.file(prevPath), vscode.Uri.file(newPath), String(msg.label ?? ''))
-            .then(
-              () => undefined,
-              (err: unknown) => vscode.window.showErrorMessage(`Kōdo: Cannot open diff — ${String(err)}`),
-            );
+          void this._openLinkDiff(prevPath, newPath, String(msg.label ?? ''));
         }
         break;
       }
@@ -1050,23 +1036,34 @@ export class SessionController {
     }
   }
 
+  /** Forwarded to the review gate — see its doc comment. */
+  tryAddFeedback(requestId: string): boolean {
+    return this.review.tryAddFeedback(requestId);
+  }
+
   /**
-   * Called for every `tabGroups.onDidChangeTabs` event, window-wide (fanned
-   * out from `extension.ts` to every open session) — forwarded to the review
-   * gate, the only delegate that cares about tab closes.
+   * A tool call's diff link (`open_diff`): read the before/after files the
+   * server kept for it and hand their text to the webview's own DiffPanel
+   * (`diff_view_open`) — no editor tab. A file that cannot be read, or that
+   * holds a NUL byte (binary), is reported instead of shown.
    */
-  handleTabsChanged(closed: readonly vscode.Tab[]): void {
-    this.review.handleTabsChanged(closed, (env) => this._sendStamped(env));
-  }
-
-  /** Forwarded to the review gate — see its doc comment. */
-  handleActiveSelectionChanged(editor: vscode.TextEditor | undefined): void {
-    this.review.handleActiveSelectionChanged(editor);
-  }
-
-  /** Forwarded to the review gate — see its doc comment. */
-  tryAddFeedbackFromActiveSelection(): boolean {
-    return this.review.tryAddFeedbackFromActiveSelection();
+  private async _openLinkDiff(prevPath: string, newPath: string, label: string): Promise<void> {
+    const decoder = new TextDecoder('utf-8');
+    try {
+      const [oldBytes, newBytes] = await Promise.all([
+        vscode.workspace.fs.readFile(vscode.Uri.file(prevPath)),
+        vscode.workspace.fs.readFile(vscode.Uri.file(newPath)),
+      ]);
+      const oldText = decoder.decode(oldBytes);
+      const newText = decoder.decode(newBytes);
+      if (oldText.includes('\0') || newText.includes('\0')) {
+        void vscode.window.showWarningMessage(`Kōdo: ${label || newPath} is a binary file — there is no text diff to show.`);
+        return;
+      }
+      this._post({ type: 'diff_view_open', label, oldText, newText });
+    } catch (err) {
+      void vscode.window.showErrorMessage(`Kōdo: Cannot open diff — ${String(err)}`);
+    }
   }
 
   private _onHelloAck(env: Envelope): void {

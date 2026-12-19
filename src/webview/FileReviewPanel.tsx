@@ -7,21 +7,23 @@ import type { FileReviewComposerData, FileReviewData, FileReviewFeedbackEntry, F
  *
  * Rendered in place of the prompt input (like `PermissionPanel`) while the
  * server blocks a `create_file`/`edit_file` call on the user's decision. The
- * gated call's proposed content opens in a companion read-only editor tab —
- * the full content for a new file, a diff for a modification — driven by
- * `session-controller.ts`'s `_openReviewTab`; this panel only ever holds the
- * decision controls and the feedback list.
+ * gated call's proposed content opens in Kōdo's own `DiffPanel` overlay —
+ * one all-green pane for a new file, a side-by-side diff for a modification
+ * — which stops just above this panel so its buttons stay usable (App.tsx).
+ * Closing the diff with its [X] only hides it; "Show diff" here brings it
+ * back. This panel only ever holds the decision controls and the feedback
+ * list.
  *
  * Feedback is modal-edited: "+ Add feedback" is always enabled and opens
  * `ComposerModal` — a small dialog with a multiline textarea — rather than
  * adding a draft directly, so the user always types (or edits) the note's
- * text before it's committed. The host continuously pushes the live
- * selection in the companion tab (`file_review_selection`); when one exists
- * at click time the draft is line-anchored to it, otherwise the draft is
- * "general feedback" (`generalFeedback: true`, no line reference at all —
- * see `FileReviewFeedbackEntry`). The same host also wires a right-click
- * "Add Feedback" item into the companion tab's context menu, converging on
- * the identical `file_review_open_composer` action. Each committed draft
+ * text before it's committed. `DiffPanel` reports the live selection on its
+ * new (right) side (`file_review_selection`); when one exists at click time
+ * the draft is line-anchored to it, otherwise the draft is "general
+ * feedback" (`generalFeedback: true`, no line reference at all — see
+ * `FileReviewFeedbackEntry`). The diff's right-click "Add Feedback" item
+ * (`kodo.addFeedback`, routed back by the host as `add_feedback_draft`)
+ * converges on the identical `file_review_open_composer` action. Each committed draft
  * renders as a chip (clicking it re-opens the modal to edit; its trash icon
  * asks for confirmation before removing it). Once at least one draft exists,
  * the decision row collapses to a single "Submit Feedback" button — a
@@ -132,6 +134,9 @@ function ConfirmRemoveModal({ onConfirm, onCancel }: ConfirmRemoveModalProps) {
 
 interface FileReviewPanelProps {
   review: FileReviewData;
+  /** The review's DiffPanel is showing (hides the "Show diff" button). */
+  diffOpen: boolean;
+  onShowDiff: () => void;
   selection: FileReviewSelection | null;
   drafts: FileReviewFeedbackEntry[];
   composer: FileReviewComposerData | null;
@@ -145,6 +150,8 @@ interface FileReviewPanelProps {
 
 export function FileReviewPanel({
   review,
+  diffOpen,
+  onShowDiff,
   selection,
   drafts,
   composer,
@@ -167,7 +174,7 @@ export function FileReviewPanel({
       </div>
       <div style={styles.fileReviewPath}>{review.path}</div>
       <div style={styles.fileReviewInstructions}>
-        ℹ Select text in the review tab, then click <strong>+ Add feedback</strong> below, or
+        ℹ Select text in the diff above, then click <strong>+ Add feedback</strong> below, or
         right-click the selection and choose <strong>Add Feedback</strong>.
       </div>
       {hasDrafts && (
@@ -220,6 +227,11 @@ export function FileReviewPanel({
         >
           + Add feedback
         </button>
+        {!diffOpen && (
+          <button style={styles.feedbackBtn} onClick={onShowDiff} title="Show the proposed change again">
+            ⇆ Show diff
+          </button>
+        )}
       </div>
       {composer && <ComposerModal path={review.path} composer={composer} onApply={onApplyComposer} onCancel={onCloseComposer} />}
       {confirmRemoveIndex !== null && (

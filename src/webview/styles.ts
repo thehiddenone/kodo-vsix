@@ -1442,9 +1442,9 @@ export const styles = {
     alignSelf: 'flex-start',
   },
   // Edit Control review gate (create_file/edit_file, WS_PROTOCOL.md §6.5b) —
-  // modeled on the permission card's layout. The gated call's read-only
-  // content/diff opens in a companion editor tab (session-controller.ts); this
-  // panel only ever holds the decision controls + feedback list.
+  // modeled on the permission card's layout. The gated call's content/diff
+  // shows in the DiffPanel overlay just above it (App.tsx); this panel only
+  // ever holds the decision controls + feedback list.
   fileReviewCard: {
     border: '1px solid var(--vscode-inputValidation-warningBorder, var(--vscode-focusBorder))',
     borderRadius: '4px',
@@ -2023,5 +2023,111 @@ export const styles = {
     display: 'inline-block',
     transform: 'translate(1px, 2px)',
     transition: 'transform 0.05s ease-out',
+  },
+
+  // DiffPanel (DiffPanel.tsx) — the side-by-side diff overlay. `bottom` is set
+  // per render (it stops above a pending decision box); zIndex sits under the
+  // review gate's modals (modalOverlay, 2000) so they still open on top.
+  diffPanel: {
+    position: 'fixed' as const,
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 1000,
+    display: 'flex',
+    flexDirection: 'column' as const,
+    background: 'var(--vscode-editor-background)',
+    color: 'var(--vscode-editor-foreground)',
+    borderBottom: '1px solid var(--vscode-panel-border)',
+    fontFamily: 'var(--vscode-editor-font-family, monospace)',
+    fontSize: 'var(--vscode-editor-font-size, 13px)',
+  },
+  diffPanelHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '6px 8px 6px 12px',
+    borderBottom: '1px solid var(--vscode-panel-border)',
+    background: 'var(--vscode-sideBar-background, var(--vscode-editor-background))',
+    flexShrink: 0,
+  },
+  diffPanelTitle: {
+    fontWeight: 'bold' as const,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap' as const,
+    minWidth: 0,
+  },
+  diffPanelStats: {
+    fontSize: '12px',
+    whiteSpace: 'nowrap' as const,
+    color: 'var(--vscode-descriptionForeground)',
+  },
+  diffPanelStatRemoved: { color: 'var(--vscode-gitDecoration-deletedResourceForeground, #f85149)' },
+  diffPanelStatAdded: { color: 'var(--vscode-gitDecoration-addedResourceForeground, #2ea043)' },
+  diffPanelClose: {
+    marginLeft: 'auto',
+    background: 'transparent',
+    border: 'none',
+    color: 'var(--vscode-icon-foreground, var(--vscode-editor-foreground))',
+    cursor: 'pointer',
+    fontSize: '16px',
+    lineHeight: 1,
+    padding: '2px 6px',
+    borderRadius: '3px',
+    flexShrink: 0,
+  },
+  diffPanelNote: {
+    padding: '6px 12px',
+    fontSize: '12px',
+    color: 'var(--vscode-descriptionForeground)',
+    borderBottom: '1px solid var(--vscode-panel-border)',
+    flexShrink: 0,
+  },
+  diffPanelBody: {
+    flex: 1,
+    overflow: 'auto',
+    minHeight: 0,
+  },
+  diffPanelGrid: {
+    display: 'grid',
+    alignItems: 'stretch',
+    lineHeight: '1.45',
+  },
+  diffPanelLineNo: {
+    padding: '0 6px 0 8px',
+    textAlign: 'right' as const,
+    color: 'var(--vscode-editorLineNumber-foreground)',
+    userSelect: 'none' as const,
+    whiteSpace: 'nowrap' as const,
+  },
+  diffPanelCode: {
+    padding: '0 8px 0 4px',
+    whiteSpace: 'pre-wrap' as const,
+    overflowWrap: 'anywhere' as const,
+    minWidth: 0,
+  },
+  // Left code cell — a faint divider between the two halves.
+  diffPanelCodeLeft: {
+    borderRight: '1px solid var(--vscode-panel-border)',
+  },
+  diffPanelRemovedLine: { background: 'var(--vscode-diffEditor-removedLineBackground, rgba(255, 0, 0, 0.2))' },
+  diffPanelAddedLine: { background: 'var(--vscode-diffEditor-insertedLineBackground, rgba(155, 185, 85, 0.2))' },
+  diffPanelRemovedText: { background: 'var(--vscode-diffEditor-removedTextBackground, rgba(255, 0, 0, 0.4))' },
+  diffPanelAddedText: { background: 'var(--vscode-diffEditor-insertedTextBackground, rgba(156, 204, 44, 0.4))' },
+  diffPanelFiller: {
+    background: 'var(--vscode-diffEditor-diagonalFill, rgba(128, 128, 128, 0.08))',
+    opacity: 0.35,
+  },
+  diffPanelGap: {
+    gridColumn: '1 / -1',
+    padding: '2px 12px',
+    cursor: 'pointer',
+    userSelect: 'none' as const,
+    fontSize: '12px',
+    color: 'var(--vscode-textLink-foreground)',
+    background: 'var(--vscode-editorGutter-background, rgba(128, 128, 128, 0.08))',
+    borderTop: '1px solid var(--vscode-panel-border)',
+    borderBottom: '1px solid var(--vscode-panel-border)',
   },
 };

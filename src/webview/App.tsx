@@ -1,7 +1,7 @@
-import { useEffect, useReducer, useRef } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { vscode } from './vscode';
 import { styles } from './styles';
-import type { LastCallTokens, ToolCallDetailRow, DiffLinkData, CheckpointData, AskUserQuestion, AskUserAnswer, PermissionParamRow, PermissionPart, SessionEntry, GateFinding } from './types';
+import type { LastCallTokens, ToolCallDetailRow, DiffLinkData, CheckpointData, AskUserQuestion, AskUserAnswer, PermissionParamRow, PermissionPart, SessionEntry, GateFinding, FileReviewSelection } from './types';
 import {
   coerceAgentRows,
   coerceEditControl,
@@ -27,6 +27,7 @@ import { AskUserPanel } from './AskUserPanel';
 import { PermissionPanel } from './PermissionPanel';
 import { StuckAlertPanel } from './StuckAlertPanel';
 import { FileReviewPanel } from './FileReviewPanel';
+import { DiffPanel } from './DiffPanel';
 import { ModeControls } from './ModeControls';
 import { SessionParamsView } from './SessionParamsView';
 import { coerceParamChanges } from './paramChanges';
@@ -584,29 +585,21 @@ export function App() {
             newContent: String(msg.newContent ?? ''),
           });
           break;
-        case 'file_review_cleared':
-          // The host answered this session's pending edit review for us — the
-          // user closed the diff tab, which counts as a rejection
-          // (session/review-gate-controller.ts). Only the host can see that
-          // happen, so without this the panel would sit there offering buttons
-          // for a request that has already been answered.
-          dispatch({ type: 'file_review_cleared' });
-          break;
-        case 'file_review_selection':
-          dispatch({
-            type: 'file_review_selection',
-            hasSelection: Boolean(msg.hasSelection),
-            lineFrom: Number(msg.lineFrom ?? 0),
-            lineTo: Number(msg.lineTo ?? 0),
-            targetedCode: String(msg.targetedCode ?? ''),
-          });
-          break;
         case 'add_feedback_draft':
-          // Convergent second entry point (the editor/context "Add Feedback"
-          // command) for the exact same action the in-panel button uses —
-          // both open the composer modal off the live selection already
-          // pushed via file_review_selection.
+          // Convergent second entry point (the DiffPanel's right-click
+          // "Add Feedback" item → kodo.addFeedback → host) for the exact same
+          // action the in-panel button uses — both open the composer modal
+          // off the live selection DiffPanel already reported.
           dispatch({ type: 'file_review_open_composer' });
+          break;
+        case 'diff_view_open':
+          // The host read the two files behind a diff link (DiffLink → open_diff).
+          dispatch({
+            type: 'diff_view_open',
+            label: String(msg.label ?? ''),
+            oldText: String(msg.oldText ?? ''),
+            newText: String(msg.newText ?? ''),
+          });
           break;
         case 'mode_state':
           dispatch({
@@ -699,6 +692,43 @@ export function App() {
     state.pendingStuckAlert !== null ||
     state.pendingFileReview !== null;
   const inputDisabled = !state.connected || isRunning || isBlocked;
+
+  // The DiffPanel overlay stops above whichever decision box is pending at
+  // the bottom (permission, stuck alert, edit review, approval gate), so its
+  // buttons stay usable; with none pending it covers the whole view. Each
+  // box is wrapped in a div carrying decisionBoxRef (only one renders at a
+  // time) and the gap is re-measured whenever that box changes height.
+  const decisionPending =
+    state.pendingPermission !== null ||
+    state.pendingStuckAlert !== null ||
+    state.pendingFileReview !== null ||
+    state.pendingGate !== null;
+  const decisionBoxRef = useRef<HTMLDivElement>(null);
+  const [diffBottomInset, setDiffBottomInset] = useState(0);
+  const diffOpen = state.diffView !== null;
+  useLayoutEffect(() => {
+    const box = decisionBoxRef.current;
+    if (!diffOpen || !decisionPending || !box) {
+      setDiffBottomInset(0);
+      return;
+    }
+    const measure = () => {
+      // 6px of breathing room between the panel's edge and the box.
+      setDiffBottomInset(Math.max(0, Math.ceil(window.innerHeight - box.getBoundingClientRect().top) + 6));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [diffOpen, decisionPending, state.pendingPermission, state.pendingStuckAlert, state.pendingFileReview, state.pendingGate]);
+  const handleDiffSelection = useCallback(
+    (selection: FileReviewSelection) => dispatch({ type: 'file_review_selection', ...selection }),
+    [],
+  );
   // The Sampling button in the composer's left column: shown always,
   // disabled when the active model exposes nothing to tune, so the column never
   // changes shape as models come and go.
@@ -882,6 +912,7 @@ export function App() {
           AskUserPanel; while one is pending the prompt input below stays
           disabled via isBlocked. */}
       {state.pendingPermission !== null ? (
+        <div ref={decisionBoxRef}>
         <PermissionPanel
           permission={state.pendingPermission}
           onRespond={(action, feedback, remember) => {
@@ -895,7 +926,9 @@ export function App() {
             dispatch({ type: 'permission_cleared' });
           }}
         />
+        </div>
       ) : state.pendingStuckAlert !== null ? (
+        <div ref={decisionBoxRef}>
         <StuckAlertPanel
           alert={state.pendingStuckAlert}
           onRespond={(action) => {
@@ -907,9 +940,13 @@ export function App() {
             dispatch({ type: 'stuck_alert_cleared' });
           }}
         />
+        </div>
       ) : state.pendingFileReview !== null ? (
+        <div ref={decisionBoxRef}>
         <FileReviewPanel
           review={state.pendingFileReview}
+          diffOpen={state.diffView?.kind === 'review'}
+          onShowDiff={() => dispatch({ type: 'diff_view_show_review' })}
           selection={state.fileReviewSelection}
           drafts={state.fileReviewDrafts}
           composer={state.fileReviewComposer}
@@ -928,7 +965,9 @@ export function App() {
             dispatch({ type: 'file_review_cleared' });
           }}
         />
+        </div>
       ) : state.pendingGate !== null ? (
+        <div ref={decisionBoxRef}>
         <ApprovalGate
           gate={state.pendingGate}
           onRespond={(action, feedback, artifactPath, resolvedFindingIds) => {
@@ -943,6 +982,7 @@ export function App() {
             dispatch({ type: 'approval_cleared' });
           }}
         />
+        </div>
       ) : !state.interactive ? (
         // A session started by `agent.run` (doc/WS_PROTOCOL.md §7.4h): the
         // agent takes no input, so the whole composer gives way to a status
@@ -1110,6 +1150,33 @@ export function App() {
             </FooterButton>
           </div>
         </div>
+      )}
+      {/* Diff overlay (position: fixed) — over the session, under the
+          review gate's modals. */}
+      {state.diffView?.kind === 'link' && (
+        <DiffPanel
+          title={state.diffView.label}
+          oldText={state.diffView.oldText}
+          newText={state.diffView.newText}
+          bottomInset={diffBottomInset}
+          review={null}
+          onSelection={handleDiffSelection}
+          onClose={() => dispatch({ type: 'diff_view_close' })}
+        />
+      )}
+      {state.diffView?.kind === 'review' && state.pendingFileReview !== null && (
+        <DiffPanel
+          title={`${state.pendingFileReview.path} (Review)`}
+          oldText={state.pendingFileReview.mode === 'modification' ? state.pendingFileReview.oldContent : null}
+          newText={state.pendingFileReview.newContent}
+          bottomInset={diffBottomInset}
+          review={{
+            requestId: state.pendingFileReview.requestId,
+            hasSelection: state.fileReviewSelection?.hasSelection ?? false,
+          }}
+          onSelection={handleDiffSelection}
+          onClose={() => dispatch({ type: 'diff_view_close' })}
+        />
       )}
       {state.samplingModalOpen && state.samplingModel !== '' && (
         <SamplingModal

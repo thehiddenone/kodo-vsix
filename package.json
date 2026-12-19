@@ -153,14 +153,18 @@
           "group": "navigation"
         }
       ],
-      "editor/context": [
+      "webview/context": [
         {
           "command": "kodo.addFeedback",
-          "when": "resourceScheme == kodo-review && editorHasSelection",
+          "when": "kodoReviewRequestId && kodoDiffHasSelection",
           "group": "kodo"
         }
       ],
       "commandPalette": [
+        {
+          "command": "kodo.addFeedback",
+          "when": "false"
+        },
         {
           "command": "kodo.dock.newSession",
           "when": "kodo.dockEnabled"

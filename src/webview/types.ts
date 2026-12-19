@@ -319,9 +319,9 @@ export type FileReviewFeedbackEntry =
  *  (WS_PROTOCOL.md §6.5b) wants the user to approve or reject a
  *  create_file/edit_file call before it writes anything. Transient (never a
  *  session entry): once decided, the gated tool call's own card records the
- *  outcome. The host opens a companion read-only editor tab (the full
- *  content for a new file, a diff for a modification) alongside this panel —
- *  see session-controller.ts's `_openReviewTab`. */
+ *  outcome. The webview shows the proposed change in its own `DiffPanel`
+ *  overlay (the full content for a new file, a side-by-side diff for a
+ *  modification) — see {@link DiffViewData}. */
 export interface FileReviewData {
   requestId: string;
   /** The gated tool_use id (correlates with the tool_call feed entry). */
@@ -336,11 +336,10 @@ export interface FileReviewData {
   newContent: string;
 }
 
-/** Live selection state pushed from the extension host while the review's
- *  companion tab has focus — drives the in-panel "Add feedback" button.
- *  Only a selection on the new/proposed side is ever reported; the host
- *  filters out the diff's old side entirely (see `handleActiveSelectionChanged`
- *  in session-controller.ts), so this type carries no old-vs-new flag. */
+/** Live selection in the review's `DiffPanel` — drives the in-panel
+ *  "Add feedback" button. Only a selection on the new/proposed (right) side
+ *  is ever reported; `DiffPanel` ignores the old side entirely, so this type
+ *  carries no old-vs-new flag. */
 export interface FileReviewSelection {
   hasSelection: boolean;
   lineFrom: number;
@@ -366,6 +365,19 @@ export type FileReviewComposerData =
       targetedCode: string;
       initialText: string;
     };
+
+/**
+ * What the `DiffPanel` overlay is showing, or null when it is closed.
+ * `review` renders the pending {@link FileReviewData} (opened by itself on
+ * `file_review_request`, re-opened by the review box's "Show diff" button);
+ * `link` is a tool call's before/after diff, whose two files the host read
+ * on `open_diff` and sent back as `diff_view_open`. Only one is shown at a
+ * time: opening a link diff during a review replaces the review's diff until
+ * it is closed.
+ */
+export type DiffViewData =
+  | { kind: 'review' }
+  | { kind: 'link'; label: string; oldText: string; newText: string };
 
 /**
  * A session entry is a JSON object in the session array.
@@ -709,8 +721,9 @@ export interface State {
    *  prompt input (like pendingGate) until the user approves, rejects, or
    *  submits feedback. */
   pendingFileReview: FileReviewData | null;
-  /** Live selection in the review's companion tab, pushed from the host;
-   *  null until the first selection-change event for a pending review. */
+  /** Live new-side selection in the review's DiffPanel; null until the
+   *  first selection change for a pending review, and reset when the panel
+   *  closes. */
   fileReviewSelection: FileReviewSelection | null;
   /** Draft feedback entries for the pending review, in the order added; not
    *  yet submitted. Cleared alongside pendingFileReview. */
@@ -718,6 +731,8 @@ export interface State {
   /** Open feedback composer modal, or null when closed. Cleared alongside
    *  pendingFileReview. */
   fileReviewComposer: FileReviewComposerData | null;
+  /** The open DiffPanel overlay, or null when closed. */
+  diffView: DiffViewData | null;
   // The two *frozen* toggles are pairs: the user-facing *selected* value (flips
   // the instant the user clicks) and the per-turn frozen *effective* value the
   // server reports. While a turn runs and the two differ, the toggle is "queued
@@ -918,6 +933,9 @@ export type Action =
   | { type: 'file_review_close_composer' }
   | { type: 'file_review_apply_draft'; text: string }
   | { type: 'file_review_remove_draft'; index: number }
+  | { type: 'diff_view_open'; label: string; oldText: string; newText: string }
+  | { type: 'diff_view_show_review' }
+  | { type: 'diff_view_close' }
   | { type: 'nudge'; uiText: string; reasons: string[]; mode: string; source: string }
   | { type: 'agent_stuck_critical'; message: string }
   | { type: 'agent_cyclic_thinking_critical'; message: string }

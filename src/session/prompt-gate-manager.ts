@@ -6,8 +6,8 @@
  * kind is outstanding at a time, cached so a webview reload can replay it via
  * {@link PromptGateManager.rehydrate}.
  *
- * Deliberately excludes `prompt.edit_review` — that one drives a companion
- * editor tab too, which is its own concern (`ReviewGateController`).
+ * Deliberately excludes `prompt.edit_review` — its feedback-and-diff flow is
+ * its own concern (`ReviewGateController`).
  */
 
 import type { Envelope } from '../envelope';
