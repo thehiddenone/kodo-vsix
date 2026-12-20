@@ -46,9 +46,9 @@ Then pick how you want to drive it.
 3. Pick a model from the catalogue and download it. Kōdo checks the build against your machine's real VRAM and RAM *before* the download starts: red if it won't run, yellow if it'll crawl. Downloads pause, resume, survive restarts, and handle split-shard GGUFs without you thinking about it.
 4. Activate it (**Kōdo: Use Local LLM via llama.cpp**, or the sidebar card) and start a session.
 
-The very large DeepSeek V4.1 Flash builds run on a second engine, **DwarfStar** (Apple Silicon only), from the SSD. Its own section sits under llama.cpp in the same panel. Kōdo builds it from a pinned commit, checks the source download's SHA-256, and shows the commit hash as its version. Installing a DeepSeek build installs DwarfStar too, and the sidebar button then reads **Start DwarfStar**.
+The very large DeepSeek V4.1 Flash builds, and the Qwen3.8-Flash-Next builds marked DwarfStar, run on a second engine, **DwarfStar** (Apple Silicon only), from the SSD. Its own section sits under llama.cpp in the same panel. Kōdo builds it from a pinned commit, checks the source download's SHA-256, and shows the commit hash as its version. Installing a DwarfStar build installs DwarfStar too, and the sidebar button then reads **Start DwarfStar**.
 
-**Which models are actually worth your bandwidth.** The catalogue carries 57 ready-to-install builds across nine families, but "in the catalogue" means "curated and sized," not "personally vouched for." The ones that have been driven through real Kōdo sessions and behaved:
+**Which models are actually worth your bandwidth.** The catalogue carries 256 ready-to-install builds across 32 families, but "in the catalogue" means "curated and sized," not "personally vouched for." The ones that have been driven through real Kōdo sessions and behaved:
 
 | Model | Verdict |
 | --- | --- |

@@ -55,6 +55,38 @@ suite('thinking labels — ds4_reasoning_effort', () => {
   });
 });
 
+// Qwen3.8-Flash-Next on DwarfStar (kodo/doc/DS4_BACKEND.md): off/low/medium/xhigh,
+// sent as the request's top-level reasoning_effort. xhigh is the top of
+// Qwen3.8's three-level ladder and reads High, like qwen4exp_reasoning_effort.
+const DS4_QWEN38_TIERS: Array<[string, string]> = [
+  ['off', 'Off'],
+  ['low', 'Low'],
+  ['medium', 'Medium'],
+  ['xhigh', 'High'],
+];
+
+suite('thinking labels — ds4_qwen38_reasoning_effort', () => {
+  test('the family survives the webview message boundary', () => {
+    assert.strictEqual(coerceThinkingFamily('ds4_qwen38_reasoning_effort'), 'ds4_qwen38_reasoning_effort');
+  });
+
+  test('every tier has its own name, a glyph and a description', () => {
+    for (const [tier, name] of DS4_QWEN38_TIERS) {
+      assert.strictEqual(tierName('ds4_qwen38_reasoning_effort', tier), name, tier);
+      assert.strictEqual(tierLabel('ds4_qwen38_reasoning_effort', tier), `Thinking: ${name}`, tier);
+      assert.ok(THINKING_GLYPH[name], `no glyph for ${name}`);
+      assert.notStrictEqual(tierDesc('ds4_qwen38_reasoning_effort', tier), '', tier);
+    }
+  });
+
+  test('the top tier reads like the llama.cpp Qwen3.8 family', () => {
+    assert.strictEqual(
+      tierName('ds4_qwen38_reasoning_effort', 'xhigh'),
+      tierName('qwen4exp_reasoning_effort', 'xhigh'),
+    );
+  });
+});
+
 // The cloud families' tiers as kodo's server sends them in `thinking_families`
 // (each catalog vendor's `_catalog_table.py` THINKING_FAMILY, and
 // kodo/llms/_cloud_thinking.py for OpenRouter and Bedrock), lowest first.

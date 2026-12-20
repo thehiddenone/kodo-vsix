@@ -131,6 +131,13 @@ const _DS4_THINKING_DESC: Record<string, string> = {
   max: 'Thinking: Max. Reasoning effort 100 of 100. DwarfStar honours it only with a context of 384K or more (the Context window knob); below that it runs as High.',
 };
 
+const _DS4_QWEN38_THINKING_DESC: Record<string, string> = {
+  off: 'Thinking: Off. No reasoning at all — Qwen3.8-Flash-Next answers straight away. Fastest.',
+  low: 'Thinking: Low. Brief, focused reasoning that moves straight to the conclusion — quicker replies for simple, scoped tasks.',
+  medium: 'Thinking: Medium. A moderate reasoning effort — balances speed and depth for everyday tasks.',
+  xhigh: "Thinking: High. Qwen3.8-Flash-Next's own default — careful reasoning that validates assumptions and weighs alternatives, at the cost of speed.",
+};
+
 const _OPENROUTER_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. The smallest reasoning effort — fastest and cheapest replies.',
   medium: 'Thinking: Medium. A moderate reasoning effort — balances speed and depth.',
@@ -254,6 +261,7 @@ const _THINKING_DESC: Record<ThinkingFamily, Record<string, string>> = {
   inkling_reasoning_effort: _INKLING_THINKING_DESC,
   muse_glimmer_reasoning_strength: _MUSE_GLIMMER_THINKING_DESC,
   ds4_reasoning_effort: _DS4_THINKING_DESC,
+  ds4_qwen38_reasoning_effort: _DS4_QWEN38_THINKING_DESC,
   anthropic_effort: _ANTHROPIC_THINKING_DESC,
   openai_reasoning_effort: _OPENAI_THINKING_DESC,
   meta_reasoning_effort: _META_THINKING_DESC,
