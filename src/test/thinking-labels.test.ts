@@ -87,6 +87,34 @@ suite('thinking labels — ds4_qwen38_reasoning_effort', () => {
   });
 });
 
+// GLM-5.3-Flash on DwarfStar (kodo/doc/DS4_BACKEND.md): off/high/max, sent as
+// the request's top-level reasoning_effort. ds4 renders GLM's low and medium
+// as high, so there are only two thinking levels.
+const DS4_GLM_TIERS: Array<[string, string]> = [
+  ['off', 'Off'],
+  ['high', 'High'],
+  ['max', 'Max'],
+];
+
+suite('thinking labels — ds4_glm_reasoning_effort', () => {
+  test('the family survives the webview message boundary', () => {
+    assert.strictEqual(coerceThinkingFamily('ds4_glm_reasoning_effort'), 'ds4_glm_reasoning_effort');
+  });
+
+  test('every tier has its own name, a glyph and a description', () => {
+    for (const [tier, name] of DS4_GLM_TIERS) {
+      assert.strictEqual(tierName('ds4_glm_reasoning_effort', tier), name, tier);
+      assert.strictEqual(tierLabel('ds4_glm_reasoning_effort', tier), `Thinking: ${name}`, tier);
+      assert.ok(THINKING_GLYPH[name], `no glyph for ${name}`);
+      assert.notStrictEqual(tierDesc('ds4_glm_reasoning_effort', tier), '', tier);
+    }
+  });
+
+  test('the Max tier says the context it needs', () => {
+    assert.match(tierDesc('ds4_glm_reasoning_effort', 'max'), /384K/);
+  });
+});
+
 // The cloud families' tiers as kodo's server sends them in `thinking_families`
 // (each catalog vendor's `_catalog_table.py` THINKING_FAMILY, and
 // kodo/llms/_cloud_thinking.py for OpenRouter and Bedrock), lowest first.

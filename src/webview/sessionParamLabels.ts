@@ -138,6 +138,12 @@ const _DS4_QWEN38_THINKING_DESC: Record<string, string> = {
   xhigh: "Thinking: High. Qwen3.8-Flash-Next's own default — careful reasoning that validates assumptions and weighs alternatives, at the cost of speed.",
 };
 
+const _DS4_GLM_THINKING_DESC: Record<string, string> = {
+  off: 'Thinking: Off. No reasoning at all — GLM-5.3-Flash answers straight away. Fastest.',
+  high: "Thinking: High. DwarfStar's default for GLM-5.3-Flash — careful reasoning for demanding problems. DwarfStar has no lighter GLM level: it runs Low and Medium as High.",
+  max: "Thinking: Max. The deepest reasoning GLM-5.3-Flash offers, the model's own default. DwarfStar honours it only with a context of 384K or more (the Context window knob); below that it runs as High.",
+};
+
 const _OPENROUTER_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. The smallest reasoning effort — fastest and cheapest replies.',
   medium: 'Thinking: Medium. A moderate reasoning effort — balances speed and depth.',
@@ -262,6 +268,7 @@ const _THINKING_DESC: Record<ThinkingFamily, Record<string, string>> = {
   muse_glimmer_reasoning_strength: _MUSE_GLIMMER_THINKING_DESC,
   ds4_reasoning_effort: _DS4_THINKING_DESC,
   ds4_qwen38_reasoning_effort: _DS4_QWEN38_THINKING_DESC,
+  ds4_glm_reasoning_effort: _DS4_GLM_THINKING_DESC,
   anthropic_effort: _ANTHROPIC_THINKING_DESC,
   openai_reasoning_effort: _OPENAI_THINKING_DESC,
   meta_reasoning_effort: _META_THINKING_DESC,
