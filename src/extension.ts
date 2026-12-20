@@ -57,6 +57,7 @@ import { sendControl, sendControlHello } from './extension/control-send';
 import { createProject } from './extension/create-project';
 import { registerDevKeyExport } from './dev-key-export';
 import { openCloudAiSettings, openKodoSettings, openLocalInferenceSettings } from './extension/kodo-settings-bridge';
+import { abortDwarfStarInstall } from './extension/dwarfstar';
 import { abortLlamaCppInstallOp, installLlamaCpp, startLlamaCpp } from './extension/llamacpp';
 import { pushLocalInferenceState, setActiveLocalModel, setActiveProfile } from './extension/local-llm-registry';
 import { handleServerStartFailure, launchKodoServer, onControlConnected, onControlConnectionFailure } from './extension/server-lifecycle';
@@ -165,6 +166,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           // the notification (and the busy flag that gates every retry) with no
           // other way out. See `abortLlamaCppInstallOp`.
           abortLlamaCppInstallOp('lost the connection to the Kōdo server');
+          abortDwarfStarInstall('lost the connection to the Kōdo server');
         }
       },
       {

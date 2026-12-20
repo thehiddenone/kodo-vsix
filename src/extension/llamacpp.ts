@@ -9,11 +9,18 @@
 import * as vscode from 'vscode';
 import { makeRequest } from '../envelope';
 import type { Envelope } from '../envelope';
+import { localEngineLabel } from '../llm-registry-types';
 import { KodoSettingsPanel } from '../settings-panel/panel';
 import type { LlamaCppInfo } from '../settings-panel/types';
 import { sendControl, sendControlAwait } from './control-send';
 import { confirmLocalLlamaLaunch } from './local-llm-registry';
 import { state } from './state';
+
+/** "DwarfStar" or "llama.cpp": the engine that serves local model *name*
+ * (kodo/doc/DS4_BACKEND.md), for notifications about the managed server. */
+function engineFor(name: string): string {
+  return localEngineLabel(state.localRegistryState.find((e) => e.name === name));
+}
 
 /** Current llama.cpp info as the Kōdo Settings panel's "Llama.cpp" section
  * shape — derived from the same module state the sidebar's llama.cpp
@@ -45,7 +52,11 @@ export function applyLlamaState(payload: Record<string, unknown>): void {
     if (state.llamaStartProgressResolve === null) {
       vscode.window
         .withProgress(
-          { location: vscode.ProgressLocation.Notification, title: 'llama.cpp is starting…', cancellable: false },
+          {
+            location: vscode.ProgressLocation.Notification,
+            title: `${engineFor(state.activeLocalModelState)} is starting…`,
+            cancellable: false,
+          },
           () => new Promise<void>((resolve) => { state.llamaStartProgressResolve = resolve; }),
         )
         .then(undefined, () => undefined);
@@ -61,14 +72,17 @@ export function applyLlamaState(payload: Record<string, unknown>): void {
 
   const errMsg = typeof payload.error === 'string' ? payload.error : '';
   if (errMsg) {
-    vscode.window.showErrorMessage(`Kōdo: llama-server — ${errMsg}`);
+    const binary = engineFor(state.activeLocalModelState) === 'DwarfStar' ? 'ds4-server' : 'llama-server';
+    vscode.window.showErrorMessage(`Kōdo: ${binary} — ${errMsg}`);
     state.llamaStartProgressResolve?.();
     state.llamaStartProgressResolve = null;
   } else if (state.llamaRunningState) {
     const port = Number(payload.port ?? 8080);
     state.llamaStartProgressResolve?.();
     state.llamaStartProgressResolve = null;
-    vscode.window.showInformationMessage(`Kōdo: llama.cpp is running on localhost:${port}`);
+    vscode.window.showInformationMessage(
+      `Kōdo: ${engineFor(state.llamaRunningModelState)} is running on localhost:${port}`,
+    );
   }
 
   state.sidebarProvider?.update({
@@ -88,8 +102,11 @@ export function applyLlamaState(payload: Record<string, unknown>): void {
 export async function startLlamaCpp(openSettings: () => void): Promise<void> {
   if (state.llamaStartingState) { return; }
   if (!(await confirmLocalLlamaLaunch(openSettings))) { return; }
-  const isRestart = state.llamaRunningState;
-  const notifTitle = isRestart ? 'llama.cpp is restarting…' : 'llama.cpp is starting…';
+  // Switching between a llama.cpp model and a DwarfStar one starts the other
+  // engine; only the same engine on another model is a restart.
+  const engine = engineFor(state.activeLocalModelState);
+  const isRestart = state.llamaRunningState && engineFor(state.llamaRunningModelState) === engine;
+  const notifTitle = isRestart ? `${engine} is restarting…` : `${engine} is starting…`;
 
   state.llamaStartingState = true;
   state.llamaRunningState = false;

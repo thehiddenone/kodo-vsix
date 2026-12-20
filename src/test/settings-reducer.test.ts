@@ -3,7 +3,7 @@ import * as assert from 'assert';
 import { reducer, initial } from '../settings-webview/reducer';
 import type {
   AgentCopyResult, AgentCopyScanResult, AgentInstallResult, AgentReportResult, AgentScanResult,
-  AgentsState, HarborOptionsResult, HfSearchResult,
+  AgentsState, DwarfStarInfo, HarborOptionsResult, HfSearchResult,
 } from '../settings-webview/types';
 
 // The Kōdo Settings panel is seeded and refreshed through one merge-patch
@@ -118,5 +118,28 @@ suite('settings reducer — harbor options', () => {
     const seeded = reducer(initial, { type: 'patch', data: { harborOptions: options } });
     assert.deepStrictEqual(seeded.harborOptions, options);
     assert.strictEqual(reducer(seeded, { type: 'patch', data: { harborOptions: null } }).harborOptions, null);
+  });
+});
+
+suite('settings reducer — DwarfStar', () => {
+  const dwarfStar: DwarfStarInfo = {
+    installedCommit: 'dd23541a2df726dae82fbba1cbb4fb233a6e5f02',
+    pinnedCommit: 'dd23541a2df726dae82fbba1cbb4fb233a6e5f02',
+    upToDate: true,
+    problem: '',
+    checking: false,
+    busy: false,
+  };
+
+  test('starts with nothing known', () => {
+    assert.strictEqual(initial.dwarfStar.installedCommit, null);
+    assert.strictEqual(initial.dwarfStar.pinnedCommit, null);
+  });
+
+  test('a status patch reaches the state and survives unrelated patches', () => {
+    const next = reducer(initial, { type: 'patch', data: { dwarfStar } });
+    assert.deepStrictEqual(next.dwarfStar, dwarfStar);
+    const after = reducer(next, { type: 'patch', data: { sessions: [] } });
+    assert.deepStrictEqual(after.dwarfStar, dwarfStar);
   });
 });

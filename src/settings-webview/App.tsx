@@ -194,6 +194,7 @@ export function App() {
         {selectedKey === 'local-inference' && (
           <LocalInferenceSection
             llamaCpp={state.llamaCpp}
+            dwarfStar={state.dwarfStar}
             llamaServerOverridePath={state.llamaServerOverridePath}
             hfTokens={state.hfTokens}
             localRegistry={state.localRegistry}

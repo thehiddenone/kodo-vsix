@@ -787,6 +787,15 @@ function buildHtml(): string {
     // ----------------------------------------------------------------
     function renderLlamaControls(section) {
       const hasInstalledModels = _state.localRegistry.some(m => m.installed);
+      // Which engine each side needs (kodo/doc/DS4_BACKEND.md): a DwarfStar
+      // (ds4) model is served by ds4-server, not llama-server, so the button
+      // names the engine the click will actually start or stop. Switching
+      // engines is a start of the other engine, never a "restart" of this one.
+      const activeEntry = _state.localRegistry.find(m => m.name === _state.activeLocalModel);
+      const runningEntry = _state.localRegistry.find(m => m.name === _state.llamaRunningModel);
+      const engineName = (entry) => (entry && entry.engine === 'ds4' ? 'DwarfStar' : 'llama.cpp');
+      const activeEngine = engineName(activeEntry);
+      const runningEngine = engineName(runningEntry);
       let btnText = '';
       let btnDisabled = false;
       let btnType = '';
@@ -804,15 +813,15 @@ function buildHtml(): string {
         btnDisabled = true;
         btnType = '';
       } else if (!_state.llamaRunning) {
-        btnText = '▶ Start llama.cpp';
+        btnText = '▶ Start ' + activeEngine;
         btnDisabled = !hasInstalledModels;
         btnType = 'start_llamacpp';
       } else if (_state.activeLocalModel && _state.activeLocalModel !== _state.llamaRunningModel) {
-        btnText = '↺ Restart llama.cpp';
+        btnText = activeEngine === runningEngine ? '↺ Restart ' + activeEngine : '▶ Start ' + activeEngine;
         btnDisabled = false;
         btnType = 'start_llamacpp';
       } else {
-        btnText = '■ Stop llama.cpp';
+        btnText = '■ Stop ' + runningEngine;
         btnDisabled = false;
         btnType = 'stop_llamacpp';
       }
@@ -838,8 +847,8 @@ function buildHtml(): string {
       section.appendChild(settingsBtn);
 
       if (_state.llamaInstalled && _state.llamaVersion) {
-        const runningEntry = _state.localRegistry.find(m => m.name === _state.llamaRunningModel);
-        const runningLabel = runningEntry ? runningEntry.description : _state.llamaRunningModel;
+        const runningLabel = (runningEntry ? runningEntry.description : _state.llamaRunningModel)
+          + (runningEngine === 'DwarfStar' ? ' (DwarfStar)' : '');
         const ver = document.createElement('div');
         ver.style.cssText = 'font-size:0.8em;color:var(--vscode-descriptionForeground);margin-bottom:6px;';
         ver.textContent = 'llama.cpp ' + _state.llamaVersion

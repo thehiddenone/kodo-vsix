@@ -406,6 +406,22 @@ export interface HousekeeperLlmSettings {
  * `latestVersion` are `"bN"` strings or `null` ("not installed"/"unknown" —
  * the latter only when the GitHub Releases fetch failed). `busy` disables
  * every button while an install/update/uninstall is in flight. */
+/** DwarfStar (ds4) build state backing the "DwarfStar" section (kodo/doc/
+ * WS_PROTOCOL.md §7.6p, `ds4.status`). DwarfStar has no releases: the server
+ * builds one pinned commit, so versions are full commit hashes.
+ * `installedCommit` is `null` when nothing is built; `pinnedCommit` is `null`
+ * until the first status reply (or against a server without DwarfStar).
+ * `problem` is "" or why this machine can't build it. `busy` disables the
+ * buttons while an install or uninstall runs. */
+export interface DwarfStarInfo {
+  installedCommit: string | null;
+  pinnedCommit: string | null;
+  upToDate: boolean;
+  problem: string;
+  checking: boolean;
+  busy: boolean;
+}
+
 export interface LlamaCppInfo {
   installedVersion: string | null;
   latestVersion: string | null;
@@ -543,6 +559,7 @@ export interface KodoSettingsState {
   housekeeperLlm: HousekeeperLlmSettings;
   defaultAgent: DefaultAgentSettings;
   llamaCpp: LlamaCppInfo;
+  dwarfStar: DwarfStarInfo;
   sessions: SessionListEntry[];
   sessionRules: SessionRulesState | null;
   /** Installed Agent Skills + the skills root (kodo/doc/SKILLS.md §5). */
@@ -652,6 +669,8 @@ export type KodoSettingsMessage =
   | { type: 'uninstall_llamacpp' }
   | { type: 'update_llamacpp' }
   | { type: 'install_llamacpp_version_prompt' }
+  | { type: 'install_dwarfstar' }
+  | { type: 'uninstall_dwarfstar' }
   | { type: 'delete_session'; sessionId: string }
   | { type: 'open_session'; sessionId: string }
   | { type: 'fetch_session_rules'; sessionId: string }

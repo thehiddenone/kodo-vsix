@@ -13,6 +13,7 @@ export const initial: KodoSettingsState = {
   housekeeperLlm: { selected: '', options: [] },
   defaultAgent: { selected: '', effective: '', agents: [] },
   llamaCpp: { installedVersion: null, latestVersion: null, latestChecking: false, busy: false },
+  dwarfStar: { installedCommit: null, pinnedCommit: null, upToDate: false, problem: '', checking: false, busy: false },
   sessions: [],
   sessionRules: null,
   skills: { root: '', skills: [] },
@@ -78,6 +79,9 @@ export function reducer(state: KodoSettingsState, action: Action): KodoSettingsS
   }
   if (data.llamaCpp && typeof data.llamaCpp === 'object') {
     next.llamaCpp = data.llamaCpp;
+  }
+  if (data.dwarfStar && typeof data.dwarfStar === 'object') {
+    next.dwarfStar = data.dwarfStar;
   }
   if (data.uiSettings && typeof data.uiSettings === 'object') {
     next.uiSettings = data.uiSettings;

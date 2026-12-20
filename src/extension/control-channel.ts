@@ -18,6 +18,7 @@ import { maybeRefreshBedrockCatalog, pruneMissingCloudKeys, pushCloudAiSettingsS
 import { applyReloadedCloudRegistry, refreshStaleCloudCatalogs } from './cloud-catalog';
 import { sendControl } from './control-send';
 import { resumePendingCreateProjectPrompt } from './create-project';
+import { onDwarfStarProgress, refreshDwarfStarStatus } from './dwarfstar';
 import { applyLlamaState, onLlamaProgress } from './llamacpp';
 import { mergeLocalRegistry, onLocalLlmRegistryState, onLocalLlmUpdatesAvailable, pushLocalInferenceState } from './local-llm-registry';
 import { flushCaptureAfterRegistry } from './session-llm-capture';
@@ -190,6 +191,9 @@ export async function handleControlEnvelope(env: Envelope): Promise<void> {
 
   if (env.kind === 'event' && evtType === 'local_llm.registry_state') {
     onLocalLlmRegistryState(env.payload);
+    // Installing a DwarfStar model builds DwarfStar on the way; an open
+    // panel's DwarfStar section catches up when the install settles.
+    if (KodoSettingsPanel.instance) { void refreshDwarfStarStatus(); }
     // A profile/knob edit is stored now: capture it into the active session.
     flushCaptureAfterRegistry();
     onRegistriesLoaded();
@@ -210,9 +214,22 @@ export async function handleControlEnvelope(env: Envelope): Promise<void> {
     return;
   }
 
+  if (env.kind === 'event' && evtType === 'ds4.install.progress') {
+    onDwarfStarProgress(
+      Number(env.payload.percent ?? 0),
+      String(env.payload.message ?? ''),
+      Boolean(env.payload.up_to_date),
+    );
+    return;
+  }
+
   if (env.kind === 'event' && evtType === 'error') {
     const message = typeof env.payload.message === 'string' ? env.payload.message : 'Unknown error';
-    if (env.payload.code === 'local_llm_error' || env.payload.code === 'llamacpp_uninstall_failed') {
+    if (
+      env.payload.code === 'local_llm_error' ||
+      env.payload.code === 'llamacpp_uninstall_failed' ||
+      env.payload.code === 'ds4_uninstall_failed'
+    ) {
       vscode.window.showErrorMessage(`Kōdo: ${message}`);
     }
     return;

@@ -409,6 +409,22 @@ export interface HousekeeperLlmSettings {
   options: HousekeeperLlmOption[];
 }
 
+/** DwarfStar (ds4) build state backing the "DwarfStar" section (kodo/doc/
+ * WS_PROTOCOL.md §7.6p, `ds4.status`). DwarfStar has no releases: the server
+ * builds one pinned commit, so versions are full commit hashes.
+ * `installedCommit` is `null` when nothing is built; `pinnedCommit` is `null`
+ * until the first status reply (or against a server without DwarfStar).
+ * `problem` is "" or why this machine can't build it. `busy` disables the
+ * buttons while an install or uninstall runs. */
+export interface DwarfStarInfo {
+  installedCommit: string | null;
+  pinnedCommit: string | null;
+  upToDate: boolean;
+  problem: string;
+  checking: boolean;
+  busy: boolean;
+}
+
 export interface LlamaCppInfo {
   installedVersion: string | null;
   latestVersion: string | null;
@@ -688,6 +704,9 @@ export interface LocalRegistryEntry {
   license_name?: string;
   license_url?: string;
   llamacpp_version?: number;
+  /** The engine that runs it: "llamacpp", or "ds4" (DwarfStar, kodo/doc/
+   *  DS4_BACKEND.md). Missing (older servers) means llama.cpp. */
+  engine?: string;
   installed: boolean;
   installed_path?: string;
   context_window?: number;
@@ -719,6 +738,7 @@ export interface KodoSettingsState {
   housekeeperLlm: HousekeeperLlmSettings;
   defaultAgent: DefaultAgentSettings;
   llamaCpp: LlamaCppInfo;
+  dwarfStar: DwarfStarInfo;
   sessions: SessionListEntry[];
   sessionRules: SessionRulesState | null;
   skills: SkillsState;
@@ -887,6 +907,8 @@ export type OutboundMessage =
   | { type: 'uninstall_llamacpp' }
   | { type: 'update_llamacpp' }
   | { type: 'install_llamacpp_version_prompt' }
+  | { type: 'install_dwarfstar' }
+  | { type: 'uninstall_dwarfstar' }
   | { type: 'delete_session'; sessionId: string }
   | { type: 'open_session'; sessionId: string }
   | { type: 'fetch_session_rules'; sessionId: string }

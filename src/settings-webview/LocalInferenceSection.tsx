@@ -1,11 +1,13 @@
+import { DwarfStarSection } from './DwarfStarSection';
 import { HuggingFaceSection } from './HuggingFaceSection';
 import { LlamaCppSection } from './LlamaCppSection';
 import { LlamaOverrideSection } from './LlamaOverrideSection';
 import { LocalLlmsSection } from './LocalLlmsSection';
-import type { HfTokenEntry, LlamaCppInfo, LocalDownloadState, LocalRegistryEntry, UiSettings } from './types';
+import type { DwarfStarInfo, HfTokenEntry, LlamaCppInfo, LocalDownloadState, LocalRegistryEntry, UiSettings } from './types';
 
 interface LocalInferenceSectionProps {
   llamaCpp: LlamaCppInfo;
+  dwarfStar: DwarfStarInfo;
   llamaServerOverridePath: string | null;
   hfTokens: HfTokenEntry[];
   localRegistry: LocalRegistryEntry[];
@@ -29,6 +31,8 @@ export function LocalInferenceSection(props: LocalInferenceSectionProps) {
       <h2>Local Inference</h2>
       <hr className="section-divider" />
       <LlamaCppSection llamaCpp={props.llamaCpp} />
+      <hr className="section-divider" />
+      <DwarfStarSection dwarfStar={props.dwarfStar} />
       <hr className="section-divider" />
       <LlamaOverrideSection llamaServerOverridePath={props.llamaServerOverridePath} />
       <hr className="section-divider" />

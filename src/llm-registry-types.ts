@@ -416,6 +416,13 @@ export interface LocalRegistryEntry {
   /** Minimum llama.cpp build number (matching the `b<N>` scheme reported by the installed build) this LLM needs; 0 = any version works. */
   llamacpp_version: number;
   /**
+   * The engine that runs this LLM: `"llamacpp"`, or `"ds4"` for DwarfStar
+   * (kodo/doc/DS4_BACKEND.md; DeepSeek V4.1). Missing (servers before
+   * 2026-12-19) means llama.cpp. The sidebar names its Start/Stop button after
+   * it ({@link localEngineLabel}).
+   */
+  engine?: string;
+  /**
    * Maximum input-context size in tokens, as configured on the
    * `LocalLLMEntry` itself (kodo/llms/_local_registry.py) — the fallback
    * used when the launch args' own `-c`/`--ctx-size` is absent/`0`, see
@@ -1069,4 +1076,13 @@ export function launchSamplingValues(
     }
   }
   return defaults;
+}
+
+/** The engine id of a DwarfStar entry (kodo `ENGINE_DS4`). */
+export const ENGINE_DS4 = 'ds4';
+
+/** The user-facing name of the engine that runs *entry*: "DwarfStar" or
+ * "llama.cpp" (also for an unknown model, since llama.cpp is the default). */
+export function localEngineLabel(entry: Pick<LocalRegistryEntry, 'engine'> | undefined): string {
+  return entry?.engine === ENGINE_DS4 ? 'DwarfStar' : 'llama.cpp';
 }

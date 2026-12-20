@@ -45,6 +45,7 @@ import {
   uninstallLlamaCpp,
   updateLlamaCppToLatest,
 } from './llamacpp';
+import { dwarfStarInfoForPanel, installDwarfStar, refreshDwarfStarStatus, uninstallDwarfStar } from './dwarfstar';
 import {
   pickGgufFile,
   pushLocalInferenceState,
@@ -552,6 +553,9 @@ export async function openKodoSettings(
   // than one hoisted variable, so a check that finishes mid-open is never
   // clobbered by a stale seed.
   void refreshLlamaCppVersionInfo();
+  // Same for DwarfStar's (much cheaper) status: never awaited, rendered as
+  // "checking…" until it lands.
+  void refreshDwarfStarStatus();
   // Unlike the four above, ui-settings.json is a local file kodo-vsix alone
   // owns — no server round trip — and the "Local Inference" tab's fields are
   // already continuously maintained in module state (see
@@ -582,6 +586,7 @@ export async function openKodoSettings(
       agents, agentScan: null, agentInstall: null, agentCopyScan: null, agentCopy: null,
       agentReport: null, harborOptions: null,
       llamaCpp: llamaCppInfoForPanel(),
+      dwarfStar: dwarfStarInfoForPanel(),
       skillScan: null, skillInstall: null, hfSearch: null,
       uiSettings, hfTokens: hfTokens.listTokens(), ...localInference, ...cloudAi,
     },
@@ -598,6 +603,7 @@ export async function openKodoSettings(
   panel.update({
     rules, stuckDetection, housekeeperLlm, defaultAgent, sessions, skills, agents, uiSettings,
     llamaCpp: llamaCppInfoForPanel(),
+    dwarfStar: dwarfStarInfoForPanel(),
     hfTokens: hfTokens.listTokens(), ...localInference, ...cloudAi,
   });
 }
@@ -975,6 +981,14 @@ async function onKodoSettingsMessage(msg: KodoSettingsMessage): Promise<void> {
   }
   if (msg.type === 'install_llamacpp_version_prompt') {
     await promptInstallLlamaCppVersion();
+    return;
+  }
+  if (msg.type === 'install_dwarfstar') {
+    installDwarfStar();
+    return;
+  }
+  if (msg.type === 'uninstall_dwarfstar') {
+    await uninstallDwarfStar();
     return;
   }
   if (msg.type === 'delete_session') {
