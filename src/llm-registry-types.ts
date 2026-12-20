@@ -649,9 +649,12 @@ export function localLaunchWarnings(
  * one family per model because each renders the levels differently:
  * `ds4_reasoning_effort` is DeepSeek V4.1 with `off`/`low`/`high`/`max`, and
  * `ds4_qwen38_reasoning_effort` is Qwen3.8-Flash-Next with
- * `off`/`low`/`medium`/`xhigh` (`xhigh` is its top level, shown as High), and
+ * `off`/`low`/`medium`/`xhigh` (`xhigh` is its top level, shown as High),
  * `ds4_glm_reasoning_effort` is GLM-5.3-Flash with `off`/`high`/`max` (ds4
- * renders GLM's low and medium as high; `max` needs a 384K context).
+ * renders GLM's low and medium as high; `max` needs a 384K context), and
+ * `ds4_mistral5_reasoning_effort` is Mistral 5 Flash Preview with
+ * `off`/`low`/`high`/`max` (no context threshold; `off` only omits the
+ * reasoning request, the model can still reason).
  *
  * The rest are **cloud** — one family per vendor, keyed by a synthetic
  * `base_llm` that is just the vendor key (`"anthropic"`, `"openai"`, …; not a
@@ -677,6 +680,7 @@ export const THINKING_FAMILIES = [
   'ds4_reasoning_effort',
   'ds4_qwen38_reasoning_effort',
   'ds4_glm_reasoning_effort',
+  'ds4_mistral5_reasoning_effort',
   'anthropic_effort',
   'openai_reasoning_effort',
   'meta_reasoning_effort',

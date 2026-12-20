@@ -31,7 +31,7 @@ export function DwarfStarSection({ dwarfStar }: { dwarfStar: DwarfStarInfo }) {
       <div className="section-subheading">DwarfStar</div>
       <p className="intro-text">
         DwarfStar (ds4) is a second local inference engine that runs a few very large models, such as DeepSeek V4.1
-        Flash, Qwen3.8-Flash-Next and GLM-5.3-Flash, on Apple Silicon Macs, by default streaming their routed experts from the SSD; a build DwarfStar intends to run
+        Flash, Qwen3.8-Flash-Next, GLM-5.3-Flash and Mistral 5 Flash Preview, on Apple Silicon Macs, by default streaming their routed experts from the SSD; a build DwarfStar intends to run
         fully resident, such as GLM-5.3-Flash Q2, loads whole. Kōdo builds it from source at a pinned commit and checks the
         source download against a pinned SHA-256. Installing a DwarfStar model installs DwarfStar too.
       </p>

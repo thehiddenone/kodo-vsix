@@ -144,6 +144,13 @@ const _DS4_GLM_THINKING_DESC: Record<string, string> = {
   max: "Thinking: Max. The deepest reasoning GLM-5.3-Flash offers, the model's own default. DwarfStar honours it only with a context of 384K or more (the Context window knob); below that it runs as High.",
 };
 
+const _DS4_MISTRAL5_THINKING_DESC: Record<string, string> = {
+  off: "Thinking: Off. Kōdo doesn't ask Mistral 5 Flash to reason, so it usually answers straight away — but it can still decide to reason on its own.",
+  low: 'Thinking: Low. Light reasoning — quicker replies for simple, scoped tasks.',
+  high: "Thinking: High. Mistral 5 Flash's own default — careful reasoning for demanding problems.",
+  max: 'Thinking: Max. The deepest reasoning Mistral 5 Flash offers, at any context size — for the hardest problems, at the cost of speed.',
+};
+
 const _OPENROUTER_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. The smallest reasoning effort — fastest and cheapest replies.',
   medium: 'Thinking: Medium. A moderate reasoning effort — balances speed and depth.',
@@ -269,6 +276,7 @@ const _THINKING_DESC: Record<ThinkingFamily, Record<string, string>> = {
   ds4_reasoning_effort: _DS4_THINKING_DESC,
   ds4_qwen38_reasoning_effort: _DS4_QWEN38_THINKING_DESC,
   ds4_glm_reasoning_effort: _DS4_GLM_THINKING_DESC,
+  ds4_mistral5_reasoning_effort: _DS4_MISTRAL5_THINKING_DESC,
   anthropic_effort: _ANTHROPIC_THINKING_DESC,
   openai_reasoning_effort: _OPENAI_THINKING_DESC,
   meta_reasoning_effort: _META_THINKING_DESC,

@@ -115,6 +115,37 @@ suite('thinking labels — ds4_glm_reasoning_effort', () => {
   });
 });
 
+// Mistral 5 Flash Preview on DwarfStar (kodo/doc/DS4_BACKEND.md): off/low/
+// high/max, sent as the request's top-level reasoning_effort. ds4 exempts
+// Mistral 5 from the 384K Max threshold, and `off` only omits the reasoning
+// request.
+const DS4_MISTRAL5_TIERS: Array<[string, string]> = [
+  ['off', 'Off'],
+  ['low', 'Low'],
+  ['high', 'High'],
+  ['max', 'Max'],
+];
+
+suite('thinking labels — ds4_mistral5_reasoning_effort', () => {
+  test('the family survives the webview message boundary', () => {
+    assert.strictEqual(coerceThinkingFamily('ds4_mistral5_reasoning_effort'), 'ds4_mistral5_reasoning_effort');
+  });
+
+  test('every tier has its own name, a glyph and a description', () => {
+    for (const [tier, name] of DS4_MISTRAL5_TIERS) {
+      assert.strictEqual(tierName('ds4_mistral5_reasoning_effort', tier), name, tier);
+      assert.strictEqual(tierLabel('ds4_mistral5_reasoning_effort', tier), `Thinking: ${name}`, tier);
+      assert.ok(THINKING_GLYPH[name], `no glyph for ${name}`);
+      assert.notStrictEqual(tierDesc('ds4_mistral5_reasoning_effort', tier), '', tier);
+    }
+  });
+
+  test('Max names no context threshold, and Off says the model can still reason', () => {
+    assert.doesNotMatch(tierDesc('ds4_mistral5_reasoning_effort', 'max'), /384K/);
+    assert.match(tierDesc('ds4_mistral5_reasoning_effort', 'off'), /can still/);
+  });
+});
+
 // The cloud families' tiers as kodo's server sends them in `thinking_families`
 // (each catalog vendor's `_catalog_table.py` THINKING_FAMILY, and
 // kodo/llms/_cloud_thinking.py for OpenRouter and Bedrock), lowest first.
