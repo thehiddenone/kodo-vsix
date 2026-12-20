@@ -32,6 +32,29 @@ suite('thinking labels — inkling_reasoning_effort', () => {
   });
 });
 
+// DeepSeek V4.1 on DwarfStar (kodo/doc/DS4_BACKEND.md): off/low/high/max,
+// sent as the request's top-level reasoning_effort.
+const DS4_TIERS: Array<[string, string]> = [
+  ['off', 'Off'],
+  ['low', 'Low'],
+  ['high', 'High'],
+  ['max', 'Max'],
+];
+
+suite('thinking labels — ds4_reasoning_effort', () => {
+  test('the family survives the webview message boundary', () => {
+    assert.strictEqual(coerceThinkingFamily('ds4_reasoning_effort'), 'ds4_reasoning_effort');
+  });
+
+  test('every tier has its own name, a glyph and a description', () => {
+    for (const [tier, name] of DS4_TIERS) {
+      assert.strictEqual(tierName('ds4_reasoning_effort', tier), name, tier);
+      assert.ok(THINKING_GLYPH[name], `no glyph for ${name}`);
+      assert.notStrictEqual(tierDesc('ds4_reasoning_effort', tier), '', tier);
+    }
+  });
+});
+
 // The cloud families' tiers as kodo's server sends them in `thinking_families`
 // (each catalog vendor's `_catalog_table.py` THINKING_FAMILY, and
 // kodo/llms/_cloud_thinking.py for OpenRouter and Bedrock), lowest first.

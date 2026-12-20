@@ -636,7 +636,10 @@ export function localLaunchWarnings(
  * Inkling 2 Mini with `low`/`medium`/`high`/`max` and the template's own
  * default `high` (`max` is the template's top level, 0.99), and
  * `muse_glimmer_reasoning_strength` rides Muse Glimmer's 4-tier
- * `reasoning_strength` template field.
+ * `reasoning_strength` template field, and `ds4_reasoning_effort` is a model
+ * served by DwarfStar (ds4-server, kodo/doc/DS4_BACKEND.md) — DeepSeek V4.1,
+ * with `off`/`low`/`high`/`max` sent as the request's own top-level
+ * `reasoning_effort` (no chat template involved).
  *
  * The rest are **cloud** — one family per vendor, keyed by a synthetic
  * `base_llm` that is just the vendor key (`"anthropic"`, `"openai"`, …; not a
@@ -659,6 +662,7 @@ export const THINKING_FAMILIES = [
   'qwen4_reasoning_effort',
   'inkling_reasoning_effort',
   'muse_glimmer_reasoning_strength',
+  'ds4_reasoning_effort',
   'anthropic_effort',
   'openai_reasoning_effort',
   'meta_reasoning_effort',

@@ -124,6 +124,13 @@ const _MUSE_GLIMMER_THINKING_DESC: Record<string, string> = {
   xhigh: 'Thinking: Extra high. The strongest reasoning Muse Glimmer offers — for the hardest coding and agentic problems, at the cost of speed.',
 };
 
+const _DS4_THINKING_DESC: Record<string, string> = {
+  off: 'Thinking: Off. No reasoning at all — DeepSeek V4.1 answers straight away. Fastest.',
+  low: 'Thinking: Low. Reasoning effort 50 of 100 — quicker replies for simple, scoped tasks.',
+  high: "Thinking: High. Reasoning effort 75 of 100, DeepSeek V4.1's own default — careful reasoning for demanding problems.",
+  max: 'Thinking: Max. Reasoning effort 100 of 100. DwarfStar honours it only with a context of 384K or more (the Context window knob); below that it runs as High.',
+};
+
 const _OPENROUTER_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. The smallest reasoning effort — fastest and cheapest replies.',
   medium: 'Thinking: Medium. A moderate reasoning effort — balances speed and depth.',
@@ -246,6 +253,7 @@ const _THINKING_DESC: Record<ThinkingFamily, Record<string, string>> = {
   qwen4_reasoning_effort: _QWEN4_THINKING_DESC,
   inkling_reasoning_effort: _INKLING_THINKING_DESC,
   muse_glimmer_reasoning_strength: _MUSE_GLIMMER_THINKING_DESC,
+  ds4_reasoning_effort: _DS4_THINKING_DESC,
   anthropic_effort: _ANTHROPIC_THINKING_DESC,
   openai_reasoning_effort: _OPENAI_THINKING_DESC,
   meta_reasoning_effort: _META_THINKING_DESC,
