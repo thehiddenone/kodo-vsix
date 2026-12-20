@@ -75,8 +75,8 @@ export function refreshDwarfStarStatus(): Promise<void> {
   return statusInFlight;
 }
 
-/** "Install DwarfStar" / "Update DwarfStar": bring the main build, and every
- * extra build an installed model needs, up to its pinned commit. */
+/** "Install DwarfStar" / "Update DwarfStar": bring every pinned build (main
+ * and ergo, kodo/doc/DS4_BACKEND.md D43) up to its pinned commit. */
 export function installDwarfStar(): void {
   if (busy) { return; }
   busy = true;

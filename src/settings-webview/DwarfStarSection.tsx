@@ -1,7 +1,9 @@
-import type { DwarfStarBuild, DwarfStarInfo, LocalRegistryEntry } from './types';
+import type { DwarfStarBuild, DwarfStarInfo } from './types';
 import { vscode } from './vscode';
 
 const DS4_REPO_URL = 'https://github.com/antirez/ds4';
+/** The main build's branch: its state is the status reply's top-level fields. */
+const MAIN_BRANCH = 'main';
 
 /** A commit hash as the panel shows it: the first 12 characters, linked. */
 function Commit({ sha }: { sha: string }) {
@@ -12,76 +14,75 @@ function Commit({ sha }: { sha: string }) {
   );
 }
 
-/** One extra build (kodo/doc/DS4_BACKEND.md D33): its commit, or "not
- *  installed yet", and the installed models that run on it, by their card
- *  names. An outdated or missing one says Install/Update fixes it. */
-function ExtraBuild({ build, names }: { build: DwarfStarBuild; names: Map<string, string> }) {
-  const models = build.neededBy.map((name) => names.get(name) ?? name);
+/** One build's line, in the notation `DwarfStar-<branch>: <commit>`: the
+ *  installed commit (linked), or "not installed yet". */
+function BuildLine({ branch, installedCommit, checking }: { branch: string; installedCommit: string | null; checking?: boolean }) {
   return (
-    <>
-      <p className="value-line">
-        <span>{build.branch}</span> build{models.length > 0 ? ` (for ${models.join(', ')})` : ''}:{' '}
-        {build.installedCommit ? <Commit sha={build.installedCommit} /> : <span className="value-code">not installed yet</span>}
-      </p>
-      {!build.upToDate && (
-        <p className="value-line">
-          {build.installedCommit
-            ? `Please update DwarfStar to the recommended ${build.branch} revision.`
-            : `Install DwarfStar to build it: ${models.length === 1 ? 'this model needs' : 'these models need'} DwarfStar's ${build.branch} branch.`}
-        </p>
+    <p className="value-line">
+      DwarfStar-{branch}:{' '}
+      {checking ? (
+        <span className="value-code">checking…</span>
+      ) : installedCommit ? (
+        <Commit sha={installedCommit} />
+      ) : (
+        <span className="value-code">not installed yet</span>
       )}
-    </>
+    </p>
   );
 }
 
 /** The "DwarfStar" section of Local Inference (kodo/doc/DS4_BACKEND.md §4).
  *  DwarfStar has no releases, so where the llama.cpp section shows build
- *  numbers this shows the commit built here. A build of another commit than
- *  the one this Kōdo version pins asks for an update and enables Update.
- *  A model only another DwarfStar branch runs (Amazon Ergo) gets an extra
- *  build beside the main one, listed under it with the models that need it;
- *  Install/Update brings every listed build up to date, Uninstall removes all. */
-export function DwarfStarSection({ dwarfStar, localRegistry }: { dwarfStar: DwarfStarInfo; localRegistry: LocalRegistryEntry[] }) {
+ *  numbers this shows commits. Kōdo pins one commit per DwarfStar branch
+ *  (main, and ergo for Amazon Ergo) and installing DwarfStar always builds
+ *  every one of them (D43), so the section lists one `DwarfStar-<branch>:`
+ *  line per build, then "DwarfStar is up to date." when every build is at
+ *  its pin, or an update request (with Update enabled) when one is missing or
+ *  at another commit. Uninstall removes every build. */
+export function DwarfStarSection({ dwarfStar }: { dwarfStar: DwarfStarInfo }) {
   const { busy, checking, upToDate, problem, extraBuilds } = dwarfStar;
-  const installed = Boolean(dwarfStar.installedCommit) || extraBuilds.some((b) => b.installedCommit);
+  const builds: DwarfStarBuild[] = [
+    {
+      branch: MAIN_BRANCH,
+      pinnedCommit: dwarfStar.pinnedCommit ?? '',
+      installedCommit: dwarfStar.installedCommit,
+      // A build of another commit than the one this Kōdo version pins is out
+      // of date, whatever the server's up_to_date says.
+      upToDate: upToDate && dwarfStar.installedCommit === dwarfStar.pinnedCommit,
+    },
+    ...extraBuilds,
+  ];
+  const installed = builds.some((b) => b.installedCommit);
   const unsupported = Boolean(problem);
-  // A build of another commit than the one this Kōdo version pins: say so and
-  // enable Update, whatever the server's up_to_date says.
-  const outdated = Boolean(
-    dwarfStar.installedCommit && dwarfStar.pinnedCommit && dwarfStar.installedCommit !== dwarfStar.pinnedCommit,
-  );
-  const mainCurrent = upToDate && !outdated;
-  const current = mainCurrent && dwarfStar.allUpToDate && extraBuilds.every((b) => b.upToDate);
-  const names = new Map(localRegistry.map((e) => [e.name, e.description || e.name]));
+  const known = Boolean(dwarfStar.pinnedCommit);
+  const current = known && dwarfStar.allUpToDate && builds.every((b) => b.upToDate);
+  // Something is built but not every build is at its pin: a missing build
+  // (the ergo one, after an install from before D43) asks for an update too.
+  const outdated = known && installed && !current;
   return (
     <div>
       <div className="section-subheading">DwarfStar</div>
       <p className="intro-text">
         DwarfStar (ds4) is a second local inference engine that runs a few very large models, such as DeepSeek V4.1
         Flash, Qwen3.8-Flash-Next, GLM-5.3-Flash, Mistral 5 Flash Preview and Amazon Ergo, on Apple Silicon Macs, by default streaming their routed experts from the SSD; a build DwarfStar intends to run
-        fully resident, such as GLM-5.3-Flash Q2, loads whole. Kōdo builds it from source at a pinned commit and checks the
-        source download against a pinned SHA-256; Amazon Ergo runs on a second build, from DwarfStar's ergo branch, which
-        Kōdo keeps beside the first. Installing a DwarfStar model installs the DwarfStar it needs too.
+        fully resident, such as GLM-5.3-Flash Q2, loads whole. Kōdo builds it from source at two pinned commits, one
+        from DwarfStar's main branch and one from its ergo branch, which only Amazon Ergo runs on, and checks each source
+        download against a pinned SHA-256. Installing DwarfStar, or a DwarfStar model, installs both.
       </p>
-      <p className="value-line">
-        Installed commit:{' '}
-        {checking && !dwarfStar.pinnedCommit ? (
-          <span className="value-code">checking…</span>
-        ) : dwarfStar.installedCommit ? (
-          <Commit sha={dwarfStar.installedCommit} />
-        ) : (
-          <span className="value-code">not installed yet</span>
-        )}
-      </p>
-      {extraBuilds.map((build) => (
-        <ExtraBuild key={build.branch} build={build} names={names} />
+      {builds.map((build) => (
+        <BuildLine
+          key={build.branch}
+          branch={build.branch}
+          installedCommit={build.installedCommit}
+          checking={checking && !known}
+        />
       ))}
       {unsupported && <p className="value-line">{problem}.</p>}
       {current && <p className="value-line">DwarfStar is up to date.</p>}
       {outdated && <p className="value-line">Please update DwarfStar to the recommended revision.</p>}
       <div className="btn-row">
         <button
-          disabled={busy || checking || current || unsupported || !dwarfStar.pinnedCommit}
+          disabled={busy || checking || current || unsupported || !known}
           title={unsupported ? problem : current ? 'DwarfStar is up to date.' : undefined}
           onClick={() => vscode.postMessage({ type: 'install_dwarfstar' })}
         >
@@ -93,7 +94,7 @@ export function DwarfStarSection({ dwarfStar, localRegistry }: { dwarfStar: Dwar
             <button
               className="secondary-btn"
               disabled={busy}
-              title={extraBuilds.some((b) => b.installedCommit) ? 'Removes every DwarfStar build.' : undefined}
+              title="Removes every DwarfStar build."
               onClick={() => vscode.postMessage({ type: 'uninstall_dwarfstar' })}
             >
               Uninstall DwarfStar

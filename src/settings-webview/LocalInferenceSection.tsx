@@ -32,7 +32,7 @@ export function LocalInferenceSection(props: LocalInferenceSectionProps) {
       <hr className="section-divider" />
       <LlamaCppSection llamaCpp={props.llamaCpp} />
       <hr className="section-divider" />
-      <DwarfStarSection dwarfStar={props.dwarfStar} localRegistry={props.localRegistry} />
+      <DwarfStarSection dwarfStar={props.dwarfStar} />
       <hr className="section-divider" />
       <LlamaOverrideSection llamaServerOverridePath={props.llamaServerOverridePath} />
       <hr className="section-divider" />

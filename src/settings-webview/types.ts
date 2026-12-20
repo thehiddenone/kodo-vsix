@@ -411,15 +411,14 @@ export interface HousekeeperLlmSettings {
 
 /** One DwarfStar build besides the main one (kodo/doc/DS4_BACKEND.md D33,
  * a `builds` row of `ds4.status`): kodo pins one commit per DwarfStar branch
- * a shipped model needs, so a model only another branch loads (Amazon Ergo
- * on `ergo`) runs on its own build, side by side with the main one.
- * `neededBy` names the installed catalog entries that launch on it. */
+ * a shipped model needs (Amazon Ergo runs only on `ergo`), builds them side
+ * by side, and installs every one of them whenever it installs DwarfStar
+ * (D43). `installedCommit` is `null` when it isn't built. */
 export interface DwarfStarBuild {
   branch: string;
   pinnedCommit: string;
   installedCommit: string | null;
   upToDate: boolean;
-  neededBy: string[];
 }
 
 /** DwarfStar (ds4) build state backing the "DwarfStar" section (kodo/doc/
@@ -428,9 +427,9 @@ export interface DwarfStarBuild {
  * `installedCommit`/`pinnedCommit`/`upToDate` are the main build's;
  * `installedCommit` is `null` when nothing is built; `pinnedCommit` is `null`
  * until the first status reply (or against a server without DwarfStar).
- * `extraBuilds` are the other pinned builds that matter here (an installed
- * model needs one, or it is on disk), and `allUpToDate` says every one of
- * them and the main build are at their pins: what Install/Update follows.
+ * `extraBuilds` are the other pinned builds (the ergo one), every one of
+ * them part of DwarfStar since D43, and `allUpToDate` says every pinned
+ * build, the main one included, is at its pin: what Install/Update follows.
  * `problem` is "" or why this machine can't build it. `busy` disables the
  * buttons while an install or uninstall runs. */
 export interface DwarfStarInfo {

@@ -130,7 +130,7 @@ suite('settings reducer — DwarfStar', () => {
     pinnedCommit: MAIN,
     upToDate: true,
     extraBuilds: [
-      { branch: 'ergo', pinnedCommit: ERGO, installedCommit: null, upToDate: false, neededBy: ['antirez-ergo-iq2-xxs-q2-k'] },
+      { branch: 'ergo', pinnedCommit: ERGO, installedCommit: null, upToDate: false },
     ],
     allUpToDate: false,
     problem: '',
@@ -145,7 +145,7 @@ suite('settings reducer — DwarfStar', () => {
     assert.strictEqual(initial.dwarfStar.allUpToDate, false);
   });
 
-  test('an extra build an installed model needs reaches the state', () => {
+  test('an extra build reaches the state', () => {
     const next = reducer(initial, { type: 'patch', data: { dwarfStar } });
     assert.deepStrictEqual(next.dwarfStar.extraBuilds, dwarfStar.extraBuilds);
     assert.strictEqual(next.dwarfStar.allUpToDate, false);
@@ -162,37 +162,32 @@ suite('settings reducer — DwarfStar', () => {
 
 // `ds4.status` since kodo's per-entry DwarfStar builds (kodo/doc/WS_PROTOCOL.md
 // §7.6p): the top-level fields stay the main build's, `builds` lists every
-// pinned build, `all_up_to_date` covers the wanted ones.
+// pinned build, `all_up_to_date` covers all of them (D43: installing DwarfStar
+// installs every pinned build).
 suite('DwarfStar status — extra builds', () => {
   const MAIN = 'dd23541a2df726dae82fbba1cbb4fb233a6e5f02';
   const ERGO = 'c980180a044d720ca3188ed25d21c7306e40553d';
-  const row = (branch: string, pinned: string, installed: string | null, neededBy: string[]) => ({
+  const row = (branch: string, pinned: string, installed: string | null, neededBy: string[] = []) => ({
     branch, pinned_commit: pinned, installed_commit: installed, up_to_date: installed === pinned, needed_by: neededBy,
   });
 
-  test('lists a non-main build an installed model needs, with the models', () => {
+  test('lists every non-main build, installed or not, and never main', () => {
     const parsed = parseDwarfStarBuilds({
-      builds: [row('main', MAIN, MAIN, []), row('ergo', ERGO, null, ['antirez-ergo-iq2-xxs-q2-k'])],
+      builds: [row('main', MAIN, MAIN), row('ergo', ERGO, null)],
       all_up_to_date: false,
     }, true);
     assert.deepStrictEqual(parsed.extraBuilds, [
-      { branch: 'ergo', pinnedCommit: ERGO, installedCommit: null, upToDate: false, neededBy: ['antirez-ergo-iq2-xxs-q2-k'] },
+      { branch: 'ergo', pinnedCommit: ERGO, installedCommit: null, upToDate: false },
     ]);
     assert.strictEqual(parsed.allUpToDate, false);
   });
 
-  test('lists a build that is on disk even when no installed model needs it', () => {
-    const parsed = parseDwarfStarBuilds({ builds: [row('ergo', ERGO, ERGO, [])], all_up_to_date: true }, true);
-    assert.strictEqual(parsed.extraBuilds.length, 1);
-    assert.strictEqual(parsed.extraBuilds[0].upToDate, true);
-  });
-
-  test('hides a build nothing needs and that is not installed, and never lists main', () => {
-    const parsed = parseDwarfStarBuilds({
-      builds: [row('main', MAIN, null, ['antirez-deepseek-v41-flash-1214-q2']), row('ergo', ERGO, null, [])],
-      all_up_to_date: false,
-    }, false);
-    assert.deepStrictEqual(parsed.extraBuilds, []);
+  test('an installed build at its pin is up to date', () => {
+    const parsed = parseDwarfStarBuilds({ builds: [row('main', MAIN, MAIN), row('ergo', ERGO, ERGO)], all_up_to_date: true }, true);
+    assert.deepStrictEqual(parsed.extraBuilds, [
+      { branch: 'ergo', pinnedCommit: ERGO, installedCommit: ERGO, upToDate: true },
+    ]);
+    assert.strictEqual(parsed.allUpToDate, true);
   });
 
   test('a server from before per-entry builds: no extra builds, main decides', () => {
@@ -201,7 +196,7 @@ suite('DwarfStar status — extra builds', () => {
   });
 
   test('malformed rows are skipped', () => {
-    const parsed = parseDwarfStarBuilds({ builds: [null, 'x', { branch: 'ergo' }, row('ergo', ERGO, ERGO, [7, 'a'] as unknown as string[])] }, true);
-    assert.deepStrictEqual(parsed.extraBuilds.map((b) => b.neededBy), [['a']]);
+    const parsed = parseDwarfStarBuilds({ builds: [null, 'x', { branch: 'ergo' }, row('ergo', ERGO, ERGO)] }, true);
+    assert.deepStrictEqual(parsed.extraBuilds.map((b) => b.branch), ['ergo']);
   });
 });
