@@ -128,7 +128,7 @@ const _DS4_THINKING_DESC: Record<string, string> = {
   off: 'Thinking: Off. No reasoning at all — DeepSeek V4.1 answers straight away. Fastest.',
   low: 'Thinking: Low. Reasoning effort 50 of 100 — quicker replies for simple, scoped tasks.',
   high: "Thinking: High. Reasoning effort 75 of 100, DeepSeek V4.1's own default — careful reasoning for demanding problems.",
-  max: 'Thinking: Max. Reasoning effort 100 of 100. DwarfStar honours it only with a context of 384K or more (the Context window knob); below that it runs as High.',
+  max: 'Thinking: Max. Reasoning effort 100 of 100 — the deepest reasoning DeepSeek V4.1 offers, for the hardest problems.',
 };
 
 const _DS4_QWEN38_THINKING_DESC: Record<string, string> = {

@@ -53,6 +53,11 @@ suite('thinking labels — ds4_reasoning_effort', () => {
       assert.notStrictEqual(tierDesc('ds4_reasoning_effort', tier), '', tier);
     }
   });
+
+  // DwarfStar exempts DeepSeek V4.1 from the 384K Max threshold it applies to GLM.
+  test('Max names no context threshold', () => {
+    assert.doesNotMatch(tierDesc('ds4_reasoning_effort', 'max'), /384K|context/i);
+  });
 });
 
 // Qwen3.8-Flash-Next on DwarfStar (kodo/doc/DS4_BACKEND.md): off/low/medium/xhigh,
