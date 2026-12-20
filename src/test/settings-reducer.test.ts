@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 
+import { parseDwarfStarBuilds } from '../extension/dwarfstar-builds';
 import { reducer, initial } from '../settings-webview/reducer';
 import type {
   AgentCopyResult, AgentCopyScanResult, AgentInstallResult, AgentReportResult, AgentScanResult,
@@ -122,10 +123,16 @@ suite('settings reducer — harbor options', () => {
 });
 
 suite('settings reducer — DwarfStar', () => {
+  const MAIN = 'dd23541a2df726dae82fbba1cbb4fb233a6e5f02';
+  const ERGO = 'c980180a044d720ca3188ed25d21c7306e40553d';
   const dwarfStar: DwarfStarInfo = {
-    installedCommit: 'dd23541a2df726dae82fbba1cbb4fb233a6e5f02',
-    pinnedCommit: 'dd23541a2df726dae82fbba1cbb4fb233a6e5f02',
+    installedCommit: MAIN,
+    pinnedCommit: MAIN,
     upToDate: true,
+    extraBuilds: [
+      { branch: 'ergo', pinnedCommit: ERGO, installedCommit: null, upToDate: false, neededBy: ['antirez-ergo-iq2-xxs-q2-k'] },
+    ],
+    allUpToDate: false,
     problem: '',
     checking: false,
     busy: false,
@@ -134,6 +141,15 @@ suite('settings reducer — DwarfStar', () => {
   test('starts with nothing known', () => {
     assert.strictEqual(initial.dwarfStar.installedCommit, null);
     assert.strictEqual(initial.dwarfStar.pinnedCommit, null);
+    assert.deepStrictEqual(initial.dwarfStar.extraBuilds, []);
+    assert.strictEqual(initial.dwarfStar.allUpToDate, false);
+  });
+
+  test('an extra build an installed model needs reaches the state', () => {
+    const next = reducer(initial, { type: 'patch', data: { dwarfStar } });
+    assert.deepStrictEqual(next.dwarfStar.extraBuilds, dwarfStar.extraBuilds);
+    assert.strictEqual(next.dwarfStar.allUpToDate, false);
+    assert.strictEqual(next.dwarfStar.upToDate, true, 'the main build stays current on its own');
   });
 
   test('a status patch reaches the state and survives unrelated patches', () => {
@@ -141,5 +157,51 @@ suite('settings reducer — DwarfStar', () => {
     assert.deepStrictEqual(next.dwarfStar, dwarfStar);
     const after = reducer(next, { type: 'patch', data: { sessions: [] } });
     assert.deepStrictEqual(after.dwarfStar, dwarfStar);
+  });
+});
+
+// `ds4.status` since kodo's per-entry DwarfStar builds (kodo/doc/WS_PROTOCOL.md
+// §7.6p): the top-level fields stay the main build's, `builds` lists every
+// pinned build, `all_up_to_date` covers the wanted ones.
+suite('DwarfStar status — extra builds', () => {
+  const MAIN = 'dd23541a2df726dae82fbba1cbb4fb233a6e5f02';
+  const ERGO = 'c980180a044d720ca3188ed25d21c7306e40553d';
+  const row = (branch: string, pinned: string, installed: string | null, neededBy: string[]) => ({
+    branch, pinned_commit: pinned, installed_commit: installed, up_to_date: installed === pinned, needed_by: neededBy,
+  });
+
+  test('lists a non-main build an installed model needs, with the models', () => {
+    const parsed = parseDwarfStarBuilds({
+      builds: [row('main', MAIN, MAIN, []), row('ergo', ERGO, null, ['antirez-ergo-iq2-xxs-q2-k'])],
+      all_up_to_date: false,
+    }, true);
+    assert.deepStrictEqual(parsed.extraBuilds, [
+      { branch: 'ergo', pinnedCommit: ERGO, installedCommit: null, upToDate: false, neededBy: ['antirez-ergo-iq2-xxs-q2-k'] },
+    ]);
+    assert.strictEqual(parsed.allUpToDate, false);
+  });
+
+  test('lists a build that is on disk even when no installed model needs it', () => {
+    const parsed = parseDwarfStarBuilds({ builds: [row('ergo', ERGO, ERGO, [])], all_up_to_date: true }, true);
+    assert.strictEqual(parsed.extraBuilds.length, 1);
+    assert.strictEqual(parsed.extraBuilds[0].upToDate, true);
+  });
+
+  test('hides a build nothing needs and that is not installed, and never lists main', () => {
+    const parsed = parseDwarfStarBuilds({
+      builds: [row('main', MAIN, null, ['antirez-deepseek-v41-flash-1214-q2']), row('ergo', ERGO, null, [])],
+      all_up_to_date: false,
+    }, false);
+    assert.deepStrictEqual(parsed.extraBuilds, []);
+  });
+
+  test('a server from before per-entry builds: no extra builds, main decides', () => {
+    assert.deepStrictEqual(parseDwarfStarBuilds({ up_to_date: true }, true), { extraBuilds: [], allUpToDate: true });
+    assert.deepStrictEqual(parseDwarfStarBuilds({}, false), { extraBuilds: [], allUpToDate: false });
+  });
+
+  test('malformed rows are skipped', () => {
+    const parsed = parseDwarfStarBuilds({ builds: [null, 'x', { branch: 'ergo' }, row('ergo', ERGO, ERGO, [7, 'a'] as unknown as string[])] }, true);
+    assert.deepStrictEqual(parsed.extraBuilds.map((b) => b.neededBy), [['a']]);
   });
 });

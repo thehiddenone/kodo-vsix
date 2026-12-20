@@ -2,11 +2,14 @@
  * DwarfStar (ds4) install/uninstall from the Kōdo Settings panel's "DwarfStar"
  * section (kodo/doc/DS4_BACKEND.md §4, kodo/doc/WS_PROTOCOL.md §7.6p).
  *
- * DwarfStar has no releases: the server builds one pinned commit from a
- * tarball whose SHA-256 is pinned too, so the panel shows commit hashes where
- * the llama.cpp section shows build numbers. Installing a DwarfStar model
- * (DeepSeek V4.1) still builds DwarfStar on its own, so this section is the
- * explicit way in, not the only one.
+ * DwarfStar has no releases: the server builds pinned commits from tarballs
+ * whose SHA-256s are pinned too, so the panel shows commit hashes where the
+ * llama.cpp section shows build numbers. Besides the main build there can be
+ * extra builds, one per DwarfStar branch a model needs (Amazon Ergo runs on
+ * DwarfStar's `ergo` branch, kodo/doc/DS4_BACKEND.md D33); Install/Update
+ * brings every one an installed model needs up to its pin, Uninstall removes
+ * them all. Installing a DwarfStar model still builds its DwarfStar on its
+ * own, so this section is the explicit way in, not the only one.
  *
  * Mirrors `llamacpp.ts`: `ds4.install` streams `ds4.install.progress` on the
  * control connection until a terminal frame (100 or -1), `ds4.status` and
@@ -16,12 +19,15 @@
 import * as vscode from 'vscode';
 import { makeRequest } from '../envelope';
 import { KodoSettingsPanel } from '../settings-panel/panel';
-import type { DwarfStarInfo } from '../settings-panel/types';
+import type { DwarfStarBuild, DwarfStarInfo } from '../settings-panel/types';
 import { sendControl, sendControlAwait } from './control-send';
+import { parseDwarfStarBuilds } from './dwarfstar-builds';
 
 let installedCommit: string | null = null;
 let pinnedCommit: string | null = null;
 let upToDate = false;
+let extraBuilds: DwarfStarBuild[] = [];
+let allUpToDate = false;
 let problem = '';
 let checking = false;
 let busy = false;
@@ -34,7 +40,7 @@ let statusInFlight: Promise<void> | null = null;
 
 /** The panel's "DwarfStar" section shape. */
 export function dwarfStarInfoForPanel(): DwarfStarInfo {
-  return { installedCommit, pinnedCommit, upToDate, problem, checking, busy };
+  return { installedCommit, pinnedCommit, upToDate, extraBuilds, allUpToDate, problem, checking, busy };
 }
 
 function pushPanel(): void {
@@ -55,6 +61,7 @@ export function refreshDwarfStarStatus(): Promise<void> {
       installedCommit = typeof resp.installed_commit === 'string' ? resp.installed_commit : null;
       pinnedCommit = typeof resp.pinned_commit === 'string' ? resp.pinned_commit : null;
       upToDate = resp.up_to_date === true;
+      ({ extraBuilds, allUpToDate } = parseDwarfStarBuilds(resp, upToDate));
       problem = typeof resp.problem === 'string' ? resp.problem : '';
     } catch {
       // An older server has no ds4.* handlers, or the connection is down:
@@ -68,7 +75,8 @@ export function refreshDwarfStarStatus(): Promise<void> {
   return statusInFlight;
 }
 
-/** "Install DwarfStar" / "Update DwarfStar": build the pinned commit. */
+/** "Install DwarfStar" / "Update DwarfStar": bring the main build, and every
+ * extra build an installed model needs, up to its pinned commit. */
 export function installDwarfStar(): void {
   if (busy) { return; }
   busy = true;
@@ -77,7 +85,7 @@ export function installDwarfStar(): void {
   void vscode.window.withProgress(
     {
       location: vscode.ProgressLocation.Notification,
-      title: installedCommit ? 'Updating DwarfStar' : 'Installing DwarfStar',
+      title: installedCommit || extraBuilds.some((b) => b.installedCommit) ? 'Updating DwarfStar' : 'Installing DwarfStar',
       cancellable: false,
     },
     (progress) =>
@@ -129,7 +137,8 @@ export function abortDwarfStarInstall(reason: string): void {
   settleProgress(new Error(reason));
 }
 
-/** "Uninstall DwarfStar": deletes every build; models built for it stay. */
+/** "Uninstall DwarfStar": deletes every build, extra ones included; models
+ * built for it stay. */
 export async function uninstallDwarfStar(): Promise<void> {
   if (busy) { return; }
   busy = true;
@@ -141,6 +150,7 @@ export async function uninstallDwarfStar(): Promise<void> {
     // `ds4_uninstall_failed` error event raises its own toast).
     installedCommit = typeof resp.installed_commit === 'string' ? resp.installed_commit : null;
     upToDate = false;
+    ({ extraBuilds, allUpToDate } = parseDwarfStarBuilds(resp, false));
   } catch {
     void vscode.window.showErrorMessage('Kōdo: could not reach the server to uninstall DwarfStar.');
   } finally {

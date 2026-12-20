@@ -146,6 +146,35 @@ suite('thinking labels — ds4_mistral5_reasoning_effort', () => {
   });
 });
 
+// Amazon Ergo on DwarfStar (kodo/doc/DS4_BACKEND.md D41): off/on, sent as the
+// request's top-level reasoning_effort "none"/"high". ds4 writes no effort text
+// for Ergo, so there is no level between the two.
+const DS4_ERGO_TIERS: Array<[string, string]> = [
+  ['off', 'Off'],
+  ['on', 'On'],
+];
+
+suite('thinking labels — ds4_ergo_reasoning', () => {
+  test('the family survives the webview message boundary', () => {
+    assert.strictEqual(coerceThinkingFamily('ds4_ergo_reasoning'), 'ds4_ergo_reasoning');
+  });
+
+  test('every tier has its own name, a glyph and a description', () => {
+    for (const [tier, name] of DS4_ERGO_TIERS) {
+      assert.strictEqual(tierName('ds4_ergo_reasoning', tier), name, tier);
+      assert.strictEqual(tierLabel('ds4_ergo_reasoning', tier), `Thinking: ${name}`, tier);
+      assert.ok(THINKING_GLYPH[name], `no glyph for ${name}`);
+      assert.notStrictEqual(tierDesc('ds4_ergo_reasoning', tier), '', tier);
+    }
+  });
+
+  test('On has a glyph of its own, not another rung\'s or the shared Smart one', () => {
+    const others = Object.entries(THINKING_GLYPH).filter(([name]) => name !== 'On').map(([, g]) => g);
+    assert.ok(!others.includes(THINKING_GLYPH.On));
+    assert.notStrictEqual(THINKING_GLYPH.On, '🧠');
+  });
+});
+
 // The cloud families' tiers as kodo's server sends them in `thinking_families`
 // (each catalog vendor's `_catalog_table.py` THINKING_FAMILY, and
 // kodo/llms/_cloud_thinking.py for OpenRouter and Bedrock), lowest first.

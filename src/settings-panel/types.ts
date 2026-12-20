@@ -406,17 +406,36 @@ export interface HousekeeperLlmSettings {
  * `latestVersion` are `"bN"` strings or `null` ("not installed"/"unknown" —
  * the latter only when the GitHub Releases fetch failed). `busy` disables
  * every button while an install/update/uninstall is in flight. */
+/** One DwarfStar build besides the main one (kodo/doc/DS4_BACKEND.md D33,
+ * a `builds` row of `ds4.status`): kodo pins one commit per DwarfStar branch
+ * a shipped model needs, so a model only another branch loads (Amazon Ergo
+ * on `ergo`) runs on its own build, side by side with the main one.
+ * `neededBy` names the installed catalog entries that launch on it. */
+export interface DwarfStarBuild {
+  branch: string;
+  pinnedCommit: string;
+  installedCommit: string | null;
+  upToDate: boolean;
+  neededBy: string[];
+}
+
 /** DwarfStar (ds4) build state backing the "DwarfStar" section (kodo/doc/
  * WS_PROTOCOL.md §7.6p, `ds4.status`). DwarfStar has no releases: the server
- * builds one pinned commit, so versions are full commit hashes.
+ * builds pinned commits, so versions are full commit hashes.
+ * `installedCommit`/`pinnedCommit`/`upToDate` are the main build's;
  * `installedCommit` is `null` when nothing is built; `pinnedCommit` is `null`
  * until the first status reply (or against a server without DwarfStar).
+ * `extraBuilds` are the other pinned builds that matter here (an installed
+ * model needs one, or it is on disk), and `allUpToDate` says every one of
+ * them and the main build are at their pins: what Install/Update follows.
  * `problem` is "" or why this machine can't build it. `busy` disables the
  * buttons while an install or uninstall runs. */
 export interface DwarfStarInfo {
   installedCommit: string | null;
   pinnedCommit: string | null;
   upToDate: boolean;
+  extraBuilds: DwarfStarBuild[];
+  allUpToDate: boolean;
   problem: string;
   checking: boolean;
   busy: boolean;

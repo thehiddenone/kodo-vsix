@@ -151,6 +151,11 @@ const _DS4_MISTRAL5_THINKING_DESC: Record<string, string> = {
   max: 'Thinking: Max. The deepest reasoning Mistral 5 Flash offers, at any context size — for the hardest problems, at the cost of speed.',
 };
 
+const _DS4_ERGO_THINKING_DESC: Record<string, string> = {
+  off: "Thinking: Off. No reasoning — Amazon Ergo answers straight away. Amazon says Ergo always reasons and doesn't document how it does without it.",
+  on: "Thinking: On. Amazon Ergo's own way of working: it reasons before every answer, at one fixed effort — DwarfStar has no lighter or deeper Ergo level.",
+};
+
 const _OPENROUTER_THINKING_DESC: Record<string, string> = {
   low: 'Thinking: Low. The smallest reasoning effort — fastest and cheapest replies.',
   medium: 'Thinking: Medium. A moderate reasoning effort — balances speed and depth.',
@@ -277,6 +282,7 @@ const _THINKING_DESC: Record<ThinkingFamily, Record<string, string>> = {
   ds4_qwen38_reasoning_effort: _DS4_QWEN38_THINKING_DESC,
   ds4_glm_reasoning_effort: _DS4_GLM_THINKING_DESC,
   ds4_mistral5_reasoning_effort: _DS4_MISTRAL5_THINKING_DESC,
+  ds4_ergo_reasoning: _DS4_ERGO_THINKING_DESC,
   anthropic_effort: _ANTHROPIC_THINKING_DESC,
   openai_reasoning_effort: _OPENAI_THINKING_DESC,
   meta_reasoning_effort: _META_THINKING_DESC,
@@ -322,7 +328,8 @@ export function tierName(family: ThinkingFamily, tier: string): string {
 /** Glyph per thinking tier, a rising-energy ladder. Keyed by the tier's
  *  *display name* ({@link tierName}), not its slug: slugs mean different rungs
  *  in different families (DeepSeek's `max` reads "High"), and the glyph has to
- *  agree with the name printed beside it. */
+ *  agree with the name printed beside it. `On` is the one rung of a family
+ *  with no levels (Amazon Ergo on DwarfStar: reasoning on or off). */
 export const THINKING_GLYPH: Record<string, string> = {
   Off: '💤',
   Minimal: '🪶',
@@ -332,6 +339,7 @@ export const THINKING_GLYPH: Record<string, string> = {
   'Extra high': '☄️',
   Max: '🌋',
   Unlimited: '♾️',
+  On: '💭',
 };
 
 /** The prefix-free description of a thinking tier, for the popup row under its
