@@ -14,12 +14,18 @@ function Commit({ sha }: { sha: string }) {
 
 /** The "DwarfStar" section of Local Inference (kodo/doc/DS4_BACKEND.md §4).
  *  DwarfStar has no releases, so where the llama.cpp section shows build
- *  numbers this shows commit hashes: the one built here and the one this
- *  Kōdo version pins (and verifies by the source tarball's SHA-256). */
+ *  numbers this shows the commit built here. A build of another commit than
+ *  the one this Kōdo version pins asks for an update and enables Update. */
 export function DwarfStarSection({ dwarfStar }: { dwarfStar: DwarfStarInfo }) {
   const installed = Boolean(dwarfStar.installedCommit);
   const { busy, checking, upToDate, problem } = dwarfStar;
   const unsupported = Boolean(problem);
+  // A build of another commit than the one this Kōdo version pins: say so and
+  // enable Update, whatever the server's up_to_date says.
+  const outdated = Boolean(
+    dwarfStar.installedCommit && dwarfStar.pinnedCommit && dwarfStar.installedCommit !== dwarfStar.pinnedCommit,
+  );
+  const current = upToDate && !outdated;
   return (
     <div>
       <div className="section-subheading">DwarfStar</div>
@@ -38,22 +44,13 @@ export function DwarfStarSection({ dwarfStar }: { dwarfStar: DwarfStarInfo }) {
           <span className="value-code">not installed yet</span>
         )}
       </p>
-      <p className="value-line">
-        Commit this Kōdo version builds:{' '}
-        {dwarfStar.pinnedCommit ? <Commit sha={dwarfStar.pinnedCommit} /> : <span className="value-code">unknown</span>}
-      </p>
       {unsupported && <p className="value-line">{problem}.</p>}
-      {upToDate && <p className="value-line">DwarfStar is up to date: the pinned commit is built.</p>}
+      {current && <p className="value-line">DwarfStar is up to date.</p>}
+      {outdated && <p className="value-line">Please update DwarfStar to the recommended revision.</p>}
       <div className="btn-row">
         <button
-          disabled={busy || checking || upToDate || unsupported || !dwarfStar.pinnedCommit}
-          title={
-            unsupported
-              ? problem
-              : upToDate
-                ? 'The pinned DwarfStar commit is already built.'
-                : undefined
-          }
+          disabled={busy || checking || current || unsupported || !dwarfStar.pinnedCommit}
+          title={unsupported ? problem : current ? 'DwarfStar is up to date.' : undefined}
           onClick={() => vscode.postMessage({ type: 'install_dwarfstar' })}
         >
           {installed ? 'Update DwarfStar' : 'Install DwarfStar'}
