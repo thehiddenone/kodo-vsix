@@ -867,7 +867,7 @@ function buildHtml(): string {
     // TS copy from this plain-JS webview script, so it's duplicated here;
     // keep both in sync by hand.
     function llamaArgsContextSize(llamaArgs) {
-      const raw = llamaArgs['--ctx-size'] ?? llamaArgs['-c'];
+      const raw = llamaArgs['--ctx-size'] ?? llamaArgs['--ctx'] ?? llamaArgs['-c'];
       if (raw === undefined) {
         return 0;
       }

@@ -516,13 +516,14 @@ export function isDownloadableLocalEntry(kind: LocalEntryKind): boolean {
 /**
  * The context size (tokens) `llamaArgs` declares, mirroring
  * `LlmProfile.get_context_size()` (kodo/llms/local_registry/_types.py): scans
- * for `--ctx-size` (checked first) or `-c`, parsed as an integer. `0` if
- * neither key is present or the value doesn't parse — including the
+ * for `--ctx-size` (checked first), then `--ctx` (DwarfStar's spelling), then
+ * `-c`, parsed as an integer. `0` if none of them is present or the value
+ * doesn't parse — including the
  * `--ctx-size: "0"` "use the GGUF's own trained context length" sentinel the
  * base args set.
  */
 export function llamaArgsContextSize(llamaArgs: Record<string, string>): number {
-  const raw = llamaArgs['--ctx-size'] ?? llamaArgs['-c'];
+  const raw = llamaArgs['--ctx-size'] ?? llamaArgs['--ctx'] ?? llamaArgs['-c'];
   if (raw === undefined) {
     return 0;
   }
