@@ -645,6 +645,7 @@ export interface KnobOptionInfo {
   name: string;
   description?: string;
   llama_args?: Record<string, string>;
+  env?: Record<string, string>;
 }
 
 export interface KnobDef {

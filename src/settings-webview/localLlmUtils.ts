@@ -254,12 +254,27 @@ export function knobLlamaArgs(knob: KnobDef, selection: string): Record<string, 
   return chosen?.llama_args ?? {};
 }
 
+/**
+ * The environment variables `knob` sets at `selection` — none for almost every
+ * knob. Mirrors `LlamaKnob.env_for` (kodo/llms/local_registry/_knobs.py).
+ */
+export function knobEnv(knob: KnobDef, selection: string): Record<string, string> {
+  if (knob.kind === 'number') { return {}; }
+  const chosen = (knob.options || []).find((o) => o.id === selection);
+  return chosen?.env ?? {};
+}
+
 /** `"--min-p 0.08, --top-k 0"`, or `''` when the state contributes no flags —
- *  the one-line "what this does" summary under a knob's control. */
-export function formatLlamaArgs(args: Record<string, string>): string {
-  return Object.entries(args)
-    .map(([flag, value]) => (value ? `${flag} ${value}` : flag))
-    .join(', ');
+ *  the one-line "what this does" summary under a knob's control. Environment
+ *  variables, when given, lead as `NAME=value` in name order, the way kodo
+ *  records the launched command. */
+export function formatLlamaArgs(
+  args: Record<string, string>,
+  env: Record<string, string> = {},
+): string {
+  const assignments = Object.keys(env).sort().map((name) => `${name}=${env[name]}`);
+  const flags = Object.entries(args).map(([flag, value]) => (value ? `${flag} ${value}` : flag));
+  return [...assignments, ...flags].join(', ');
 }
 
 export const DOWNLOADABLE = new Set(['hardcoded_hf', 'custom_hf']);

@@ -190,12 +190,15 @@ export type LocalEntryKind = 'hardcoded_hf' | 'custom_hf' | 'custom_file' | 'cus
 export type KnobKind = 'checkbox' | 'dropdown' | 'number';
 
 /** One selectable state of a checkbox/dropdown knob. `llama_args` is what
- *  picking it contributes to the Default profile's launch args. */
+ *  picking it contributes to the Default profile's launch args; `env`, the
+ *  environment variables it sets for the server process (DwarfStar's Qwen3.8
+ *  YaRN factor). A server older than `env` omits it. */
 export interface KnobOptionInfo {
   id: string;
   name: string;
   description: string;
   llama_args: Record<string, string>;
+  env?: Record<string, string>;
 }
 
 /**

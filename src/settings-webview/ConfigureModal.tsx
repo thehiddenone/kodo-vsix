@@ -25,7 +25,7 @@
  */
 
 import { useEffect, useState } from 'preact/hooks';
-import { formatLlamaArgs, knobLlamaArgs, knobSelection } from './localLlmUtils';
+import { formatLlamaArgs, knobEnv, knobLlamaArgs, knobSelection } from './localLlmUtils';
 import type { KnobDef, KnobDefs, LocalRegistryEntry } from './types';
 import { vscode } from './vscode';
 
@@ -128,7 +128,7 @@ export function ConfigureModal({ entry, knobDefs, onClose }: ConfigureModalProps
     // option's paragraph in the modal would drown the controls.
     const optionDescription =
       knob.kind === 'number' ? '' : (knob.options || []).find((o) => o.id === value)?.description || '';
-    const args = formatLlamaArgs(knobLlamaArgs(knob, value));
+    const args = formatLlamaArgs(knobLlamaArgs(knob, value), knobEnv(knob, value));
     return (
       <div className="knob-row" key={knob.id}>
         <div className="knob-head">
