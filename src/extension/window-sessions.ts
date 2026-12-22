@@ -22,7 +22,7 @@ import { handleApiKeyRequest, pushCloudAiSettingsState } from './cloud-ai-settin
 import { handleChooseProjectFolder } from './create-project';
 import { confirmLocalLlamaLaunch } from './local-llm-registry';
 import { currentSamplingContext } from './sampling-context';
-import { addFolderToWorkspace, confirmWorkspaceFolder } from './workspace-attach';
+import { addFolderToWorkspace, isWorkspaceFolderOpen } from './workspace-attach';
 import { reconnectSessionWorkspace } from './session-resume';
 import { sendControl, sendControlAwait } from './control-send';
 import { buildFolderMap, codeWorkspaceFile, readUiSettings, readUiSettingsIfReadable } from './settings-io';
@@ -49,7 +49,7 @@ export function sessionDeps(overrides: Partial<SessionDeps> = {}): SessionDeps {
     getCodeWorkspaceFile: codeWorkspaceFile,
     addWorkspaceFolder,
     openAgentSession: (run) => void newSession({ kind: 'agent_start', run }),
-    confirmWorkspaceFolder,
+    isWorkspaceFolderOpen,
     reconnectWorkspace: reconnectSessionWorkspace,
     getThinkingContext: currentThinkingContext,
     getSamplingContext: currentSamplingContext,
@@ -297,28 +297,18 @@ export function adoptPanel(panel: vscode.WebviewPanel, sessionId: string): void 
 }
 
 /**
- * Fire-and-forget: add an already-existing directory to the open workspace and
- * return without waiting for it to land there — either one the server has just
- * scaffolded (the "Create Project" command's `project.create` message, whose
- * `workspace.add_folder` event this answers) or, for a currently folder-less
- * window, a raw folder the user picked to become the new workspace home
- * (`promptOpenWorkspaceForNewProject`) before any project exists in it yet.
- * Both are user-driven, with the user watching the window do its thing, so
- * there is nothing to wait for. No-op when the folder is already part of the
- * workspace.
- *
- * The `scaffold_new_project` tool uses `confirmWorkspaceFolder` instead — it
- * has an agent, not a user, waiting on the other end, and that one blocks
- * until the folder (and any window reload it triggers) is really done.
+ * Add a session's working directory to the open workspace, at the user's
+ * request — the session header's and footer's "open the working directory"
+ * buttons (`open_working_dir`). Kōdo never calls this on its own: scaffolding a
+ * project only makes it the session's working directory. No-op when the folder
+ * is already part of the workspace. *name* is the label the session's root is
+ * bound under, so the folder map this window pushes next keeps that label.
  *
  * The arming a reload-inducing add needs — window-id continuity, the
- * dead-serializer marker — lives in the shared `addFolderToWorkspace`.
+ * dead-serializer marker — lives in `addFolderToWorkspace`.
  */
 export async function addWorkspaceFolder(folderPath: string, name: string): Promise<void> {
-  const folderUri = vscode.Uri.file(folderPath);
-  const alreadyInWorkspace =
-    vscode.workspace.workspaceFolders?.some((f) => f.uri.fsPath === folderUri.fsPath) ?? false;
-  if (alreadyInWorkspace) {
+  if (isWorkspaceFolderOpen(folderPath)) {
     return;
   }
   await addFolderToWorkspace(folderPath, name);
@@ -328,7 +318,8 @@ export async function addWorkspaceFolder(folderPath: string, name: string): Prom
 // Per-window open-session memory (globalState) + reopen reconciliation
 //
 // The webview-panel serializer is the primary restore path, but its state
-// lives in *workspace* storage — and the `create_new_project` flow reloads the
+// lives in *workspace* storage — and adding a second folder (the session
+// header's "open the working directory" button) reloads the
 // window into a brand-new untitled multi-root workspace whose storage is
 // empty, so the serializer restores nothing and a mid-turn session is
 // stranded on the server (evidenced: after such a reload only the control
@@ -453,7 +444,7 @@ function kodoPanelTabCount(): number {
  * So when there are more native `kodoPanel` tabs than adopted sessions, some
  * remembered ids are presumably still-pending placeholders; skip reconciling
  * this round rather than guess which ones are real vs. actually lost (the
- * `create_new_project` reload this exists for leaves zero native tabs behind,
+ * add-a-folder reload this exists for leaves zero native tabs behind,
  * so it is unaffected by this guard).
  *
  * `state.reconciledOpenSessions` only latches `true` on a branch that is

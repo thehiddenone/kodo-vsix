@@ -1,79 +1,76 @@
 import * as assert from 'assert';
 
-import {
-  FOLDER_CHANGE_TIMEOUT_MS,
-  SERVER_ATTACH_TIMEOUT_MS,
-  attachResponsePayload,
-} from '../extension/workspace-attach';
 import { reloadWipesSerializerState } from '../reconcile-policy';
+import { reducer, initial } from '../webview/reducer';
+import { workspaceButtonAction } from '../webview/workingDir';
 
-// The `workspace.confirm_folder` round-trip (WS_PROTOCOL.md §6.11) is what
-// keeps the server's `scaffold_new_project` from returning to the agent while
-// VS Code is mid window-reload. Its moving parts mostly need a live window, but
-// the two things that are a *contract* — the response payload the server parses
-// and the relationship between the two ends' deadlines — are pure, and are
-// exactly the parts a future edit is liable to break silently.
+// Kōdo never adds a scaffolded project to the window by itself: the project
+// becomes the session's working directory, shown under the session name, and
+// the user opens it with the header's button or the 📂 below Send.
 suite('workspace-attach', () => {
-  suite('attachResponsePayload', () => {
-    test('a successful attach carries no error key at all', () => {
-      // Not `error: ''` — the server tests truthiness, and an empty-string
-      // error would still read as "present" to a stricter future check.
-      assert.deepStrictEqual(attachResponsePayload({ attached: true, reloaded: false }), {
-        attached: true,
-        reloaded: false,
-      });
-    });
-
-    test('reloaded is reported so the server log can explain a slow tool call', () => {
-      assert.deepStrictEqual(attachResponsePayload({ attached: true, reloaded: true }), {
-        attached: true,
-        reloaded: true,
-      });
-    });
-
-    test('a failure carries the reason through to the agent-facing warning', () => {
-      assert.deepStrictEqual(
-        attachResponsePayload({
-          attached: false,
-          reloaded: false,
-          error: 'VS Code rejected the workspace-folder change',
-        }),
-        {
-          attached: false,
-          reloaded: false,
-          error: 'VS Code rejected the workspace-folder change',
-        },
-      );
-    });
-  });
-
-  suite('timeouts', () => {
-    test('this side gives up before the server does', () => {
-      // The client knows *what* VS Code did and can name the failure; the
-      // server can only report a bare "timeout". Losing this ordering silently
-      // downgrades every failure message.
-      assert.ok(
-        FOLDER_CHANGE_TIMEOUT_MS < SERVER_ATTACH_TIMEOUT_MS,
-        `client timeout ${FOLDER_CHANGE_TIMEOUT_MS}ms must stay under the server's ` +
-          `${SERVER_ATTACH_TIMEOUT_MS}ms (EngineCore.WORKSPACE_ATTACH_TIMEOUT_S)`,
-      );
-    });
-
-    test('the gap is wide enough to actually deliver the reply', () => {
-      assert.ok(SERVER_ATTACH_TIMEOUT_MS - FOLDER_CHANGE_TIMEOUT_MS >= 5_000);
-    });
-  });
-
   suite('reload prediction', () => {
     test('the transitions that restart the extension host are the ones we arm for', () => {
-      // `confirmWorkspaceFolder` arms window-id continuity, the dead-serializer
-      // marker and the `reloaded` marker off this same predicate, and relies on
-      // the pre-reload host simply never answering. If this ever stopped being
-      // true for index 0/1, those markers would go unarmed and the reloaded
-      // window would lose its session instead of answering the replayed request.
+      // `addFolderToWorkspace` arms window-id continuity and the
+      // dead-serializer marker off this same predicate. If this ever stopped
+      // being true for index 0/1, those markers would go unarmed and the
+      // reloaded window would lose its sessions.
       assert.strictEqual(reloadWipesSerializerState(0), true);
       assert.strictEqual(reloadWipesSerializerState(1), true);
       assert.strictEqual(reloadWipesSerializerState(2), false);
+    });
+  });
+
+  suite('workspaceButtonAction (the 📂 below Send)', () => {
+    test('hidden when the working dir is open and the workspace is connected', () => {
+      assert.strictEqual(
+        workspaceButtonAction({ workspaceConnected: true, workingDir: '/p/app', workingDirOpen: true }),
+        null,
+      );
+    });
+
+    test('opens the working dir when it is not one of the window folders', () => {
+      assert.strictEqual(
+        workspaceButtonAction({ workspaceConnected: true, workingDir: '/p/app', workingDirOpen: false }),
+        'open_working_dir',
+      );
+    });
+
+    test('opening the working dir wins over reconnecting', () => {
+      assert.strictEqual(
+        workspaceButtonAction({ workspaceConnected: false, workingDir: '/p/app', workingDirOpen: false }),
+        'open_working_dir',
+      );
+    });
+
+    test('reconnects a disconnected session whose working dir is open', () => {
+      assert.strictEqual(
+        workspaceButtonAction({ workspaceConnected: false, workingDir: '/p/app', workingDirOpen: true }),
+        'reconnect',
+      );
+    });
+
+    test('no working dir: only a disconnected session shows the button', () => {
+      assert.strictEqual(
+        workspaceButtonAction({ workspaceConnected: true, workingDir: '', workingDirOpen: false }),
+        null,
+      );
+      assert.strictEqual(
+        workspaceButtonAction({ workspaceConnected: false, workingDir: '', workingDirOpen: true }),
+        'reconnect',
+      );
+    });
+  });
+
+  suite('working_dir reducer', () => {
+    test('starts with no working dir, nothing to open', () => {
+      assert.strictEqual(initial.workingDir, '');
+      assert.strictEqual(initial.workingDirOpen, true);
+    });
+
+    test('adopts the path and whether the window has it open', () => {
+      const next = reducer(initial, { type: 'working_dir', path: '/p/app', open: false });
+      assert.strictEqual(next.workingDir, '/p/app');
+      assert.strictEqual(next.workingDirOpen, false);
     });
   });
 });

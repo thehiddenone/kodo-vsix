@@ -187,6 +187,34 @@ export const styles = {
     borderBottom: '1px solid var(--vscode-panel-border)',
   },
   usageName: { marginBottom: '2px', color: 'var(--vscode-foreground)' },
+  // "Working directory: <path> [📂]" under the session name: one line, the
+  // path ellipsized (full path in its tooltip) so the header never grows.
+  usageWorkingDir: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+    marginBottom: '2px',
+    color: 'var(--vscode-foreground)',
+    minWidth: 0,
+  },
+  usageWorkingDirLabel: { flexShrink: 0 },
+  usageWorkingDirPath: {
+    fontFamily: 'var(--vscode-editor-font-family)',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap' as const,
+    minWidth: 0,
+  },
+  workingDirOpenBtn: {
+    background: 'transparent',
+    border: '1px solid #c8a400',
+    borderRadius: '2px',
+    padding: '0 4px',
+    cursor: 'pointer',
+    fontSize: '10px',
+    lineHeight: '14px',
+    flexShrink: 0,
+  },
   // The session's LLM + Session Parameters line under "Session name:"
   // (kodo/doc/SESSION_LLM_BINDING.md D13).
   usageLlmLine: { marginBottom: '2px', color: 'var(--vscode-foreground)', overflowWrap: 'anywhere' as const },

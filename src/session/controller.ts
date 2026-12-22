@@ -34,15 +34,13 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { BenchmarkProgress, activityChunks, mergeActivity } from '../benchmark-view';
 import type { BenchmarkActivity } from '../benchmark-view';
-import { makeRequest, makeResponse } from '../envelope';
+import { makeRequest } from '../envelope';
 import type { Envelope } from '../envelope';
 import type { SamplingContext, SamplingValues, ThinkingContext } from '../llm-registry-types';
 import { parseSamplingValues } from '../llm-registry-types';
 import { resolveLogicalPath } from '../logical-path';
 import { parseSessionLlm, sameLlmSelection, UNBOUND_LLM } from '../session-llm';
 import type { LlmSelection, SessionLlm } from '../session-llm';
-import { attachResponsePayload } from '../extension/workspace-attach';
-import type { WorkspaceAttachResult } from '../extension/workspace-attach';
 import { WsClient } from '../ws-client';
 import { handleStatelessEnvelope } from './agent-event-translation';
 import { ActivityCache } from './activity-cache';
@@ -110,6 +108,10 @@ export class SessionController {
   // optimistically updated here, so a parameter the server dropped or
   // clamped shows its real stored value rather than what was typed.
   private samplingValues: Record<string, SamplingValues> = {};
+  // The session's working directory (`state.working_dir`) and the root label
+  // it is bound under — the folder name to use when the user opens it here.
+  private workingDir = '';
+  private workingDirName = '';
 
   private readonly _pendingProjectCreate = new Map<string, (payload: Record<string, unknown>) => void>();
 
@@ -249,10 +251,13 @@ export class SessionController {
    * }` alone when a workspace is already open (the server reserves a fresh
    * sibling directory under the session's `physical_root` — the identical
    * has-workspace placement `CreateNewProjectTool` uses, see
-   * `EngineCore._create_project`/doc/WS_PROTOCOL.md).
+   * `EngineCore._create_project`/doc/WS_PROTOCOL.md); `{ name, parent }` when
+   * none is (the slug-named directory goes under *parent*, the folder the user
+   * picked). Either way the project becomes the session's working directory
+   * and is not added to the window.
    */
   createProject(
-    payload: { path: string; force?: boolean } | { name: string },
+    payload: { path: string; force?: boolean } | { name: string; parent?: string },
     timeoutMs = 15_000,
   ): Promise<Record<string, unknown>> {
     const env = makeRequest('project.create', payload);
@@ -408,6 +413,13 @@ export class SessionController {
         break;
       case 'reconnect_workspace':
         void this._confirmAndReconnectWorkspace();
+        break;
+      case 'open_working_dir':
+        // The header's and footer's "open in workspace" buttons. Kōdo never
+        // adds a scaffolded project to the window by itself.
+        if (this.workingDir) {
+          this.deps.addWorkspaceFolder(this.workingDir, this.workingDirName);
+        }
         break;
       case 'attach_file':
         void this.attachments.attachFiles();
@@ -681,6 +693,7 @@ export class SessionController {
       this._post({ type: 'persist_session_id', sessionId: this.sessionId });
     }
     this._post({ type: 'workspace_status', hasWorkspace: this.deps.hasWorkspace() });
+    this._postWorkingDir();
     this._post({ type: 'status', connected: this.connected });
     this.activity.rehydrateStage();
     this.modeToggle.postModeState();
@@ -812,6 +825,7 @@ export class SessionController {
       }
       this._adoptSamplingValues(env.payload.sampling);
       this._adoptLlm(env.payload.llm);
+      this._adoptWorkingDir(env.payload);
       this._adoptBenchmarkJob(env.payload.job);
       return;
     }
@@ -825,23 +839,6 @@ export class SessionController {
       if (name && prompt) {
         this.deps.openAgentSession({ name, prompt });
       }
-      return;
-    }
-
-    if (env.kind === 'event' && evtType === 'workspace.add_folder') {
-      const folderPath = String(env.payload.path ?? '');
-      const name = String(env.payload.name ?? '');
-      if (folderPath) {
-        this.deps.addWorkspaceFolder(folderPath, name);
-      }
-      return;
-    }
-
-    // The waited-on twin of `workspace.add_folder`: the server's
-    // `scaffold_new_project` blocks on our answer so the agent never works
-    // against a workspace that is mid window-reload (WS_PROTOCOL.md §6.11).
-    if (env.kind === 'request' && evtType === 'workspace.confirm_folder') {
-      void this._confirmWorkspaceFolder(env);
       return;
     }
 
@@ -1019,7 +1016,7 @@ export class SessionController {
       return;
     }
 
-    // Server-initiated folder-picker request for `create_new_project`'s
+    // Server-initiated folder-picker request for `scaffold_new_project`'s
     // interactive bootstrap path (no project/workspace bound yet). Host-native
     // dialog only, no webview UI involved.
     if (env.kind === 'request' && evtType === 'prompt.choose_project_folder') {
@@ -1112,6 +1109,9 @@ export class SessionController {
     // for both a new and a resumed session.
     this._adoptSamplingValues(state?.sampling);
     this._adoptLlm(state?.llm);
+    if (state) {
+      this._adoptWorkingDir(state);
+    }
     // A restored tab that is already in front fires no view-state change, so
     // put its LLM into the sidebar now (a no-op while it is unbound).
     if (this.host.active) {
@@ -1214,45 +1214,6 @@ export class SessionController {
     });
   }
 
-  /**
-   * Answer a `workspace.confirm_folder` request: get the scaffolded directory
-   * into this window's workspace, then tell the server whether it landed.
-   *
-   * The folder map is re-pushed explicitly before replying rather than relying
-   * on `extension.ts`'s window-wide `onDidChangeWorkspaceFolders` listener
-   * having run first. Both push, and `handle_workspace_folders` is idempotent,
-   * so the duplicate is free — but the ordering is not something this reply
-   * should depend on: the server treats our answer as "the workspace is
-   * settled", and it must not be able to read a stale map after hearing that.
-   *
-   * On the reloading path `confirmWorkspaceFolder` never resolves — the
-   * extension host is torn down inside the await — and the server replays the
-   * request to the window that comes back. Nothing here needs to handle that.
-   */
-  private async _confirmWorkspaceFolder(env: Envelope): Promise<void> {
-    const folderPath = String(env.payload.path ?? '');
-    const name = String(env.payload.name ?? '');
-    if (!folderPath) {
-      this._sendStamped(
-        makeResponse(
-          env.id,
-          attachResponsePayload({ attached: false, reloaded: false, error: 'no path given' }),
-        ),
-      );
-      return;
-    }
-    let result: WorkspaceAttachResult;
-    try {
-      result = await this.deps.confirmWorkspaceFolder(folderPath, name);
-    } catch (err) {
-      result = { attached: false, reloaded: false, error: String(err) };
-    }
-    if (result.attached) {
-      this.pushWorkspaceFolders();
-    }
-    this._sendStamped(makeResponse(env.id, attachResponsePayload(result)));
-  }
-
   /** Re-push the folder map (e.g. after onDidChangeWorkspaceFolders). */
   pushWorkspaceFolders(): void {
     if (!this.connected || !this.sessionId) {
@@ -1267,9 +1228,35 @@ export class SessionController {
     );
   }
 
-  /** Notify the webview of a workspace open/close gate change. */
+  /** Notify the webview of a workspace folder change: the open/close gate,
+   *  and whether the session's working directory is now one of the folders. */
   postWorkspaceStatus(hasWorkspace: boolean): void {
     this._post({ type: 'workspace_status', hasWorkspace });
+    this._postWorkingDir();
+  }
+
+  /** Adopt the server's `state.working_dir` (the directory the session last
+   *  scaffolded, else its first root — kodo/doc/WS_PROTOCOL.md §5.1). */
+  private _adoptWorkingDir(payload: Record<string, unknown>): void {
+    const workingDir = typeof payload.working_dir === 'string' ? payload.working_dir : '';
+    const workingDirName = typeof payload.working_dir_name === 'string' ? payload.working_dir_name : '';
+    if (workingDir === this.workingDir && workingDirName === this.workingDirName) {
+      return;
+    }
+    this.workingDir = workingDir;
+    this.workingDirName = workingDirName;
+    this._postWorkingDir();
+  }
+
+  /** The header line under the session name, and the "open in workspace"
+   *  buttons' visibility. `open` is decided here, not by the server: only this
+   *  window knows its folders, and a scaffold never adds one. */
+  private _postWorkingDir(): void {
+    this._post({
+      type: 'working_dir',
+      path: this.workingDir,
+      open: this.workingDir === '' || this.deps.isWorkspaceFolderOpen(this.workingDir),
+    });
   }
 
   /** The selection this tab's contexts describe: its pending one once bound,

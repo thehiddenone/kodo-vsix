@@ -3,7 +3,7 @@
  * (`_reconcileOpenSessions` in extension.ts) — extracted so it can be unit
  * tested without a live VS Code window, WebSocket, or server.
  *
- * These functions carry the correctness of the "create_new_project reload
+ * These functions carry the correctness of the "add-a-folder reload
  * leaves the session stuck" fix (see the `project_kodo_no_workspace_bugs`
  * memory §8): the tab-count guard must NOT defer forever on a dead ghost tab
  * left behind by a workspace-identity-changing reload, but must STILL defer on

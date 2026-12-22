@@ -309,7 +309,7 @@ export async function reloadWindowIntoTarget(
  * server-computed, doc/WS_PROTOCOL.md §7.1b), or nothing was ever
  * remembered, the session opens immediately with no reload.
  *
- * Mirrors `promptOpenWorkspaceForNewProject`'s reload-and-resume pattern
+ * Mirrors `promptReconnectForCreateProject`'s reload-and-resume pattern
  * (create-project.ts): a workspace switch reloads the extension host, so
  * continuing "open this session" on the other side needs
  * `armPendingResumeSession` + `resumePendingResumeSession` (consumed from the

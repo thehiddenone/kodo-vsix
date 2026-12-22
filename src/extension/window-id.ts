@@ -22,7 +22,8 @@ function _newId(): string {
  * reload caused by the workspace itself changing shape.
  *
  * The id must be DERIVED, never stored per-workspace: `workspaceState` is
- * per-workspace storage, and the `create_new_project` flow converts a
+ * per-workspace storage, and adding a second folder (the session header's
+ * "open the working directory" button) converts a
  * single-folder window into an *untitled multi-root workspace* — a brand-new
  * workspace identity with empty storage. Deriving from the FIRST workspace
  * folder (not `workspaceFile`, not the folder *set*) is what makes the id
@@ -98,7 +99,7 @@ function windowIdContinuityStateKey(candidateId: string): string {
  * handshake. Call this BEFORE triggering a reload that will make
  * `stableWindowId` derive a *different* id than the one this window holds
  * right now (today, only the "folder-less window gains its first folder"
- * transition — see `addWorkspaceFolder` and `promptOpenWorkspaceForNewProject`).
+ * transition — see `addFolderToWorkspace`).
  *
  * Previously this problem was closed by telling the SERVER to re-key
  * ownership onto a freshly-computed id, awaited over the WS control

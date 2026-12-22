@@ -802,6 +802,18 @@ export interface State {
    */
   workspaceConnected: boolean;
   /**
+   * The session's working directory (server's `state.working_dir`: the
+   * directory it last scaffolded, else its first root); `''` when it has
+   * neither. Shown under the session name.
+   */
+  workingDir: string;
+  /**
+   * Whether {@link workingDir} is one of this window's workspace folders
+   * (decided by the extension host; `true` when there is no working dir).
+   * `false` shows the header's and footer's "open in workspace" buttons.
+   */
+  workingDirOpen: boolean;
+  /**
    * `false` for a session started by `agent.run` on a non-interactive agent
    * (server's `state.interactive`, doc/WS_PROTOCOL.md §7.4h): the composer is
    * replaced by a read-only strip that keeps only Stop and Delete. Derived
@@ -893,6 +905,7 @@ export interface AttachedFileRef {
 
 export type Action =
   | { type: 'workspace_status'; hasWorkspace: boolean }
+  | { type: 'working_dir'; path: string; open: boolean }
   | { type: 'status'; connected: boolean }
   | { type: 'llm_turn_start' }
   | { type: 'llm_waiting'; waiting: boolean; reason: string; retryIn: number | null; title: string }

@@ -69,6 +69,9 @@ export function DwarfStarSection({ dwarfStar }: { dwarfStar: DwarfStarInfo }) {
         from DwarfStar's main branch and one from its ergo branch, which only Amazon Ergo runs on, and checks each source
         download against a pinned SHA-256. Installing DwarfStar, or a DwarfStar model, installs both.
       </p>
+      <p className="value-line">
+        Project page: <a href={DS4_REPO_URL} className="value-code">{DS4_REPO_URL}</a>
+      </p>
       {builds.map((build) => (
         <BuildLine
           key={build.branch}

@@ -158,9 +158,8 @@ export async function handleControlEnvelope(env: Envelope): Promise<void> {
     // yet and spawn a spurious new session instead of using the one this
     // reload just reconnected.
     await resumePendingResumeSession();
-    // Resume a "Create Project" flow that reloaded this window to open its
-    // first workspace folder/file, or to reconnect a disconnected session's
-    // workspace — see create-project.ts's `promptOpenWorkspaceForNewProject`/
+    // Resume a "Create Project" flow that reloaded this window to reconnect a
+    // disconnected session's workspace — see create-project.ts's
     // `promptReconnectForCreateProject`.
     void resumePendingCreateProjectPrompt();
     return;

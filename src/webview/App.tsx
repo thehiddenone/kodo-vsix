@@ -33,6 +33,7 @@ import { SessionParamsView } from './SessionParamsView';
 import { coerceParamChanges } from './paramChanges';
 import { AgentButton } from './AgentButton';
 import { AttachedFilesArea } from './AttachedFilesArea';
+import { workspaceButtonAction } from './workingDir';
 import { SamplingModal } from './SamplingModal';
 import { FooterButton } from './FooterButton';
 import { BenchmarkPanel } from './BenchmarkPanel';
@@ -147,6 +148,13 @@ export function App() {
       switch (msg.type) {
         case 'workspace_status':
           dispatch({ type: 'workspace_status', hasWorkspace: Boolean(msg.hasWorkspace) });
+          break;
+        case 'working_dir':
+          dispatch({
+            type: 'working_dir',
+            path: String(msg.path ?? ''),
+            open: msg.open !== false,
+          });
           break;
         case 'status':
           dispatch({ type: 'status', connected: Boolean(msg.connected) });
@@ -733,6 +741,7 @@ export function App() {
   // disabled when the active model exposes nothing to tune, so the column never
   // changes shape as models come and go.
   const samplingDisabled = !state.connected || state.samplingModel === '';
+  const workspaceAction = workspaceButtonAction(state);
 
   function handleStop() {
     vscode.postMessage({ type: 'stop' });
@@ -745,6 +754,12 @@ export function App() {
   function handleDelete() {
     // Confirmation + deletion are driven by the extension host (native dialog).
     vscode.postMessage({ type: 'delete_session' });
+  }
+
+  function handleOpenWorkingDir() {
+    // Adds the session's working directory to this window's workspace (the
+    // host's `addWorkspaceFolder`); VS Code may reload the window to do it.
+    vscode.postMessage({ type: 'open_working_dir' });
   }
 
   function handleReconnectWorkspace() {
@@ -836,6 +851,9 @@ export function App() {
       {/* Usage panel */}
       <UsagePanel
         sessionName={state.sessionName}
+        workingDir={state.workingDir}
+        workingDirOpen={state.workingDirOpen}
+        onOpenWorkingDir={handleOpenWorkingDir}
         sessionLine={{
           bound: state.llmBound,
           label: state.llmLabel,
@@ -1088,25 +1106,27 @@ export function App() {
           </div>
           {/* Right column: a 2×3 grid, every button placed explicitly rather
               than flowing. Column 2 stacks attach, stop and delete; column 1 is
-              shared between send and the one conditional button, reconnect,
-              which exists only while the session's workspace is closed:
+              shared between send and the one conditional button, 📂, which
+              exists only while the working directory is not open in this
+              window or the session's workspace is closed (workspaceButtonAction
+              — opening the working directory wins when both apply):
 
-                  workspace open        workspace closed
+                  nothing to open       something to open
                   [ ↑ ][ + ]            [ ↑ ][ + ]
                   [ ↑ ][🛑]            [ ↑ ][🛑]
                   [ ↑ ][🗑]            [📂][🗑]
 
-              So send gives up its bottom row to reconnect rather than the grid
+              So send gives up its bottom row to 📂 rather than the grid
               carrying a third column that is empty almost all the time. Both
               states occupy the same footprint, so nothing beside the grid
-              moves when the workspace opens or closes. */}
+              moves when the button comes and goes. */}
           <div style={styles.composerRight}>
             <FooterButton
               style={{
                 ...styles.sendBtn,
                 gridColumn: 1,
-                // Every row reconnect isn't using: all three, or the top two.
-                gridRow: state.workspaceConnected ? '1 / 4' : '1 / 3',
+                // Every row 📂 isn't using: all three, or the top two.
+                gridRow: workspaceAction === null ? '1 / 4' : '1 / 3',
               }}
               onClick={sendPrompt}
               disabled={inputDisabled}
@@ -1122,12 +1142,18 @@ export function App() {
             >
               +
             </FooterButton>
-            {!state.workspaceConnected && (
+            {workspaceAction !== null && (
               <FooterButton
                 style={{ ...styles.reconnectBtn, gridColumn: 1, gridRow: 3 }}
-                onClick={handleReconnectWorkspace}
+                onClick={
+                  workspaceAction === 'open_working_dir' ? handleOpenWorkingDir : handleReconnectWorkspace
+                }
                 disabled={!state.connected}
-                title="Open workspace associated with this session."
+                title={
+                  workspaceAction === 'open_working_dir'
+                    ? 'Open the working directory in the VS Code workspace.'
+                    : 'Open workspace associated with this session.'
+                }
               >
                 {'📂'}
               </FooterButton>

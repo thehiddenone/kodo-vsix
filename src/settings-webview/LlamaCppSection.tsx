@@ -2,7 +2,8 @@ import { llamaCppIsUpToDate } from './localLlmUtils';
 import type { LlamaCppInfo } from './types';
 import { vscode } from './vscode';
 
-const LLAMACPP_RELEASES_URL = 'https://github.com/ggml-org/llama.cpp/releases';
+const LLAMACPP_REPO_URL = 'https://github.com/ggml-org/llama.cpp';
+const LLAMACPP_RELEASES_URL = `${LLAMACPP_REPO_URL}/releases`;
 
 export function LlamaCppSection({ llamaCpp }: { llamaCpp: LlamaCppInfo }) {
   const installed = Boolean(llamaCpp.installedVersion);
@@ -22,6 +23,9 @@ export function LlamaCppSection({ llamaCpp }: { llamaCpp: LlamaCppInfo }) {
       <p className="intro-text">
         llama.cpp is the local inference engine Kōdo uses to run models on this machine. Install, update, or
         remove it here, and see how the installed build compares to the latest one published on GitHub.
+      </p>
+      <p className="value-line">
+        Project page: <a href={LLAMACPP_REPO_URL} className="value-code">{LLAMACPP_REPO_URL}</a>
       </p>
       <p className="value-line">
         Installed version: <span className="value-code">{llamaCpp.installedVersion || 'not installed yet'}</span>

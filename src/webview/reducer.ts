@@ -395,6 +395,8 @@ export function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'workspace_status':
       return { ...state, hasWorkspace: action.hasWorkspace };
+    case 'working_dir':
+      return { ...state, workingDir: action.path, workingDirOpen: action.open };
     case 'status':
       return { ...state, connected: action.connected };
     case 'session_name':
@@ -1468,6 +1470,8 @@ export const initial: State = {
   samplingModalOpen: false,
   running: false,
   workspaceConnected: true,
+  workingDir: '',
+  workingDirOpen: true,
   interactive: true,
   benchmark: null,
   benchmarkActivity: {},

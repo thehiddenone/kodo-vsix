@@ -1,8 +1,12 @@
 /**
  * "Kōdo: Create Project" command, both the has-workspace and no-workspace
- * halves (the latter spans a window reload, resumed via a globalState
- * marker), plus the disconnected-session reconnect-first variant and the
- * `create_new_project` tool's interactive folder-picker round trip.
+ * halves, plus the disconnected-session reconnect-first variant (which spans a
+ * window reload, resumed via a globalState marker) and the
+ * `scaffold_new_project` tool's interactive folder-picker round trip.
+ *
+ * Creating a project never adds it to the window's workspace: it becomes the
+ * session's working directory, shown in the session header with a button that
+ * opens it here.
  */
 
 import * as fs from 'fs';
@@ -13,15 +17,14 @@ import type { Envelope } from '../envelope';
 import type { SessionController } from '../session/controller';
 import { ensureResumeTargetExists, fetchRememberedWorkspaceFor, reloadWindowIntoTarget } from './session-resume';
 import { state } from './state';
-import { armWindowIdContinuity } from './window-id';
-import { addWorkspaceFolder, findActiveSession, startBlankSession } from './window-sessions';
+import { findActiveSession, startBlankSession } from './window-sessions';
 import { resumeTarget } from '../workspace-resume-policy';
 
 /**
- * Show a native "open directory" dialog to pick a workspace-home *parent*
- * folder — used both by `handleChooseProjectFolder` (the `create_new_project`
- * tool's interactive bootstrap round trip) and by the manual "Create Project"
- * command's no-workspace path (`promptOpenWorkspaceForNewProject`). No
+ * Show a native "open directory" dialog to pick the *parent* folder a new
+ * project is created in — used both by `handleChooseProjectFolder` (the
+ * `scaffold_new_project` tool's interactive bootstrap round trip) and by the
+ * manual "Create Project" command's no-workspace path. No
  * overwrite check is needed: the server always reserves a fresh, not-yet-
  * existing, slug-named subdirectory under the picked folder for the actual
  * project — it never writes into the picked folder itself, so there is
@@ -34,19 +37,6 @@ export async function pickWorkspaceHomeFolder(): Promise<string | null> {
     canSelectMany: false,
     openLabel: 'Select workspace folder',
     title: 'Kōdo: Select a folder to create the new project in',
-  });
-  return picked && picked.length > 0 ? picked[0].fsPath : null;
-}
-
-/** Show an "open file" dialog restricted to `.code-workspace` files. */
-async function pickCodeWorkspaceFile(): Promise<string | null> {
-  const picked = await vscode.window.showOpenDialog({
-    canSelectFiles: true,
-    canSelectFolders: false,
-    canSelectMany: false,
-    filters: { 'Code Workspace': ['code-workspace'] },
-    openLabel: 'Open workspace',
-    title: 'Kōdo: Select a .code-workspace file',
   });
   return picked && picked.length > 0 ? picked[0].fsPath : null;
 }
@@ -73,20 +63,22 @@ async function waitForActiveSession(timeoutMs = 15_000): Promise<SessionControll
 }
 
 /**
- * Ask for a new project's name and create it inside the current workspace —
- * the has-workspace half of the "Create Project" command, and also what the
- * no-workspace half resumes into post-reload (`resumePendingCreateProjectPrompt`).
- * Sends `project.create` with `{ name }` alone (no `path`): the server
- * reserves a fresh sibling directory under the session's `physical_root` —
- * the identical placement `CreateNewProjectTool`'s has-workspace branch uses
- * (`EngineCore._create_project`, doc/WS_PROTOCOL.md).
+ * Ask for a new project's name and create it — the end every "Create Project"
+ * path converges on, and what the reconnect-first variant resumes into
+ * post-reload (`resumePendingCreateProjectPrompt`). Without *parent* it sends
+ * `project.create` with `{ name }` alone: the server reserves a fresh sibling
+ * directory under the session's `physical_root` — the identical placement
+ * `scaffold_new_project`'s has-workspace branch uses
+ * (`EngineCore._create_project`, doc/WS_PROTOCOL.md). With *parent* (a window
+ * with no workspace) it sends `{ name, parent }` and the directory is reserved
+ * under the folder the user picked. The project is not added to the window.
  *
  * `project.create` needs an open, foreground, ready session to route the
  * request through. If none is, one is started here (rather than failing), in
  * the docked view or a tab like any user-started session (`startBlankSession`),
  * so "Create Project" works from a bare window with no session yet.
  */
-async function promptCreateProjectName(): Promise<string | null> {
+async function promptCreateProjectName(parent?: string): Promise<string | null> {
   let active = findActiveSession();
   if (!active) {
     startBlankSession();
@@ -101,7 +93,9 @@ async function promptCreateProjectName(): Promise<string | null> {
 
   const name = await vscode.window.showInputBox({
     title: 'Kōdo: New project name',
-    prompt: 'Creates a new project folder inside the current workspace.',
+    prompt: parent
+      ? `Creates a new project folder inside ${parent}.`
+      : 'Creates a new project folder next to the current workspace folder.',
     placeHolder: 'my-project',
     ignoreFocusOut: true,
     validateInput: (value) => (value.trim() ? null : 'Enter a project name.'),
@@ -111,7 +105,9 @@ async function promptCreateProjectName(): Promise<string | null> {
   }
 
   try {
-    const resp = await active.createProject({ name: name.trim() });
+    const resp = await active.createProject(
+      parent ? { name: name.trim(), parent } : { name: name.trim() },
+    );
     if (resp.type === 'project.create.error' || resp.type === 'error') {
       const message = String(resp.message ?? 'unknown error');
       vscode.window.showErrorMessage(`Kōdo: Create Project failed — ${message}`);
@@ -124,7 +120,9 @@ async function promptCreateProjectName(): Promise<string | null> {
       const doc = await vscode.workspace.openTextDocument(kodoMd);
       await vscode.window.showTextDocument(doc);
     }
-    vscode.window.showInformationMessage(`Kōdo project initialised at ${root}`);
+    vscode.window.showInformationMessage(
+      `Kōdo project initialised at ${root}. Open it in the workspace from the session header.`,
+    );
     return root || null;
   } catch (err) {
     vscode.window.showErrorMessage(`Kōdo: Create Project failed — ${String(err)}`);
@@ -155,9 +153,10 @@ async function armPendingCreateProjectPrompt(): Promise<void> {
 /**
  * Called once per activation, after the control connection's `hello.ack`
  * (so `hasWorkspace` and any sticky-tab-restored session are both settled).
- * Consumes the flag `armPendingCreateProjectPrompt` set right before a
- * no-workspace "Create Project" reload, and resumes exactly where the
- * has-workspace path picks up: ask for a name, create it.
+ * Consumes the flag `armPendingCreateProjectPrompt` set right before the
+ * reconnect-first variant's reload (`promptReconnectForCreateProject`), and
+ * resumes exactly where the has-workspace path picks up: ask for a name,
+ * create it.
  */
 export async function resumePendingCreateProjectPrompt(): Promise<void> {
   const armedAt = state.extensionContext?.globalState.get<number>(PENDING_CREATE_PROJECT_KEY);
@@ -171,9 +170,9 @@ export async function resumePendingCreateProjectPrompt(): Promise<void> {
   if (state.hasWorkspace) {
     await promptCreateProjectName();
   }
-  // No workspace even now (e.g. the user cancelled VS Code's own folder/
-  // workspace-open flow after the reload) — nothing to resume into; the
-  // flag is already consumed, so re-running the command starts fresh.
+  // No workspace even now (the reconnect reload did not bring one back) —
+  // nothing to resume into; the flag is already consumed, so re-running the
+  // command starts fresh.
 }
 
 /**
@@ -208,66 +207,28 @@ export function resolveFutureWindowKeyForCodeWorkspace(fileUri: string): string 
 }
 
 /**
- * No-workspace half of "Create Project": explains why a workspace is needed
- * and offers to open one — a plain folder (added as this window's first
- * workspace folder, reusing the same `addWorkspaceFolder` path
- * `create_new_project`'s bootstrap already uses) or an existing multi-root
- * `.code-workspace` file (a genuine VS Code workspace switch, via the
- * `vscode.openFolder` command — it accepts a workspace-file URI directly).
- * Either way VS Code reloads the window; `resumePendingCreateProjectPrompt`
- * picks the flow back up on the other side.
+ * No-workspace half of "Create Project": pick the folder to create the project
+ * in, then ask for its name. The window is left as it is — no workspace is
+ * opened and nothing reloads; the new project becomes the session's working
+ * directory, which the user can open from the session header.
  */
-async function promptOpenWorkspaceForNewProject(): Promise<void> {
-  const SELECT_FOLDER = 'Select Folder for New Workspace…';
-  const OPEN_WORKSPACE_FILE = 'Open .code-workspace File…';
-  const choice = await vscode.window.showInformationMessage(
-    'Kōdo needs a workspace to create a project in.',
-    {
-      modal: true,
-      detail:
-        'Pick a folder to use as a new workspace, or open an existing multi-root ' +
-        '.code-workspace file. VS Code reloads this window into it, then Kōdo asks ' +
-        "for the new project's name.",
-    },
-    SELECT_FOLDER,
-    OPEN_WORKSPACE_FILE,
-  );
-
-  if (choice === SELECT_FOLDER) {
-    const picked = await pickWorkspaceHomeFolder();
-    if (!picked) {
-      return;
-    }
-    await armPendingCreateProjectPrompt();
-    await addWorkspaceFolder(picked, '');
-  } else if (choice === OPEN_WORKSPACE_FILE) {
-    const picked = await pickCodeWorkspaceFile();
-    if (!picked) {
-      return;
-    }
-    await armPendingCreateProjectPrompt();
-    if (state.extensionContext) {
-      const futureKey = resolveFutureWindowKeyForCodeWorkspace(picked);
-      if (futureKey) {
-        await armWindowIdContinuity(state.extensionContext, futureKey);
-      }
-    }
-    await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(picked), {
-      forceReuseWindow: true,
-    });
+async function promptCreateProjectInFolder(): Promise<string | null> {
+  const parent = await pickWorkspaceHomeFolder();
+  if (!parent) {
+    return null;
   }
-  // 'Cancel' or dismissed: nothing to do.
+  return promptCreateProjectName(parent);
 }
 
 /**
  * Disconnected-session half of "Create Project" (added 2026-07-23): the
  * active session tab is locked but isolated from this window's live
- * workspace (`SessionController.workspaceConnected === false`) — creating a
- * project needs a live matching workspace to add the new folder to, so this
- * offers to reconnect first rather than either silently failing or routing
- * into the unrelated no-workspace flow. On confirmation, arms
- * `armPendingCreateProjectPrompt` (the same marker
- * `promptOpenWorkspaceForNewProject` uses) alongside the reconnect reload,
+ * workspace (`SessionController.workspaceConnected === false`) — a name-only
+ * project would land next to this window's folders, which are not the
+ * session's, so this offers to reconnect first rather than either silently
+ * creating it in the wrong place or routing into the unrelated no-workspace
+ * flow. On confirmation, arms `armPendingCreateProjectPrompt` alongside the
+ * reconnect reload,
  * so the name prompt resumes automatically once the window comes back —
  * see the `hello.ack` handler's sequencing note for why session-resume must
  * finish first.
@@ -312,10 +273,10 @@ async function promptReconnectForCreateProject(active: SessionController): Promi
  * "Kōdo: Create Project" command. The active session (if any) is locked and
  * disconnected → `promptReconnectForCreateProject` first. Otherwise: a
  * workspace already open → ask only for a project name and create it there.
- * No workspace → `promptOpenWorkspaceForNewProject` (a reload-spanning flow
- * resumed by `resumePendingCreateProjectPrompt`). All paths converge on
- * `promptCreateProjectName`, which opens a session tab of its own if none is
- * open yet.
+ * No workspace → `promptCreateProjectInFolder` (pick the folder to create it
+ * in; no reload). All paths converge on `promptCreateProjectName`, which opens
+ * a session of its own if none is open yet. None adds the project to the
+ * window's workspace.
  */
 export async function createProject(): Promise<string | null> {
   const active = findActiveSession();
@@ -325,12 +286,11 @@ export async function createProject(): Promise<string | null> {
   if (state.hasWorkspace) {
     return promptCreateProjectName();
   }
-  await promptOpenWorkspaceForNewProject();
-  return null;
+  return promptCreateProjectInFolder();
 }
 
 // ---------------------------------------------------------------------------
-// prompt.choose_project_folder: the `create_new_project` tool's interactive
+// prompt.choose_project_folder: the `scaffold_new_project` tool's interactive
 // bootstrap path (no project/workspace bound yet, session not autonomous).
 // Host-native dialog only, no webview UI involved — same shape as
 // `handleApiKeyRequest` in cloud-ai-settings.ts.

@@ -10,7 +10,6 @@ import type { Envelope } from '../envelope';
 import type { SamplingContext, ThinkingContext, ThinkingFamily } from '../llm-registry-types';
 import type { LlmSelection } from '../session-llm';
 import type { SessionController } from './controller';
-import type { WorkspaceAttachResult } from '../extension/workspace-attach';
 
 /** Edit Control posture. `smart` is the default. */
 export type EditControl = 'review_all' | 'allow_all' | 'smart';
@@ -309,25 +308,19 @@ export interface SessionDeps {
    */
   getCodeWorkspaceFile: () => string | undefined;
   /**
-   * Add a server-scaffolded project directory to the open workspace (the
-   * `create_new_project` tool). The path already exists on disk; this only
-   * registers it as a VS Code workspace folder (no-op if already present).
+   * Add the session's working directory to the open workspace — only ever at
+   * the user's request (the header/footer "open the working directory"
+   * buttons). No-op if already present. May reload the window (see
+   * `addFolderToWorkspace`).
    */
   addWorkspaceFolder: (folderPath: string, name: string) => void;
+  /** Whether *folderPath* is one of this window's workspace folders. */
+  isWorkspaceFolderOpen: (folderPath: string) => boolean;
   /**
    * Open a new tab that starts an interactive session on *run.name* with
    * *run.prompt* (`agent.handoff`, kodo/doc/AGENT_BUILDER.md §5.3).
    */
   openAgentSession: (run: AgentStartRequest) => void;
-  /**
-   * Add a server-scaffolded project directory to the open workspace AND report
-   * back whether it really landed there — the `workspace.confirm_folder`
-   * round-trip that keeps `scaffold_new_project` from returning to the agent
-   * while VS Code is mid window-reload (WS_PROTOCOL.md §6.11). Never resolves
-   * when the add triggers a reload: this host dies and the server replays the
-   * request to the next one. See `confirmWorkspaceFolder`.
-   */
-  confirmWorkspaceFolder: (folderPath: string, name: string) => Promise<WorkspaceAttachResult>;
   /**
    * Reload the current window into `sessionId`'s own remembered workspace
    * (the manual reconnect-workspace button's mechanism, doc/WS_PROTOCOL.md
@@ -338,7 +331,7 @@ export interface SessionDeps {
   /** Shared SecretStorage-backed API-key prompt; replies on this session's WS. */
   handleApiKeyRequest: (vendor: string, requestId: string, send: (env: Envelope) => void) => void;
   /**
-   * Native folder-picker dialog for `create_new_project`'s interactive
+   * Native folder-picker dialog for `scaffold_new_project`'s interactive
    * bootstrap path (no project/workspace bound yet, session not autonomous);
    * replies on this session's WS.
    */
