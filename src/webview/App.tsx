@@ -25,6 +25,15 @@ import { FileEventList } from './FileEventList';
 import { ApprovalGate } from './gates';
 import { AskUserPanel } from './AskUserPanel';
 import { PermissionPanel } from './PermissionPanel';
+import { ScreeningLine } from './ScreeningParts';
+import { SecurityReviewView } from './SecurityReviewView';
+import {
+  parseActiveScreening,
+  parsePermissionScreening,
+  parseScreeningInfo,
+  parseScreeningStage,
+  parseSecurityReview,
+} from '../command-screening';
 import { StuckAlertPanel } from './StuckAlertPanel';
 import { FileReviewPanel } from './FileReviewPanel';
 import { DiffPanel } from './DiffPanel';
@@ -236,6 +245,35 @@ export function App() {
           });
           break;
         }
+        case 'security_review':
+          dispatch({
+            type: 'security_review',
+            review: parseSecurityReview((msg.review as Record<string, unknown>) ?? {}),
+          });
+          break;
+        case 'security_rule_result':
+          dispatch({
+            type: 'security_rule_result',
+            toolCallId: String(msg.toolCallId ?? ''),
+            part: Number(msg.part ?? 0),
+            scope: msg.scope === 'global' ? 'global' : 'session',
+            error: String(msg.error ?? ''),
+          });
+          break;
+        case 'security_screening':
+          dispatch({
+            type: 'security_screening',
+            toolCallId: String(msg.toolCallId ?? ''),
+            stage: parseScreeningStage(msg.stage) ?? 'done',
+          });
+          break;
+        case 'screening_state':
+          dispatch({
+            type: 'screening_state',
+            info: parseScreeningInfo(msg.info),
+            active: parseActiveScreening(msg.active),
+          });
+          break;
         case 'pong':
           dispatch({ type: 'pong' });
           break;
@@ -469,6 +507,7 @@ export function App() {
             params,
             recovered: msg.recovered === true,
             parts,
+            screening: parsePermissionScreening(msg.screening),
           });
           break;
         }
@@ -797,6 +836,15 @@ export function App() {
 
   const isEmpty = state.session.length === 0 && !state.streamingTokens && !state.streamingThinking && !state.awaitingLlm && !state.llmWaiting && !state.namingSession && !state.toolgenActive && !state.compacting;
 
+  // A call still in flight is not in the history a reloaded window gets, so its
+  // stage line has no card to sit on and goes to the end of the feed.
+  const { activeScreening } = state;
+  const strayScreening =
+    activeScreening !== null &&
+    !state.session.some((e) => e.type === 'tool_call' && e.toolCallId === activeScreening.toolCallId)
+      ? activeScreening
+      : null;
+
   // Shared by the top-level feed and every subsession group's inner transcript
   // (SubsessionGroupView) so `ask_user` gets the same live-panel special-case
   // wherever it appears.
@@ -830,7 +878,26 @@ export function App() {
         />
       );
     }
-    return <SessionEntryView key={key} entry={entry} uiSettings={state.uiSettings} />;
+    if (entry.type === 'security_review') {
+      return (
+        <SecurityReviewView
+          key={key}
+          entry={entry}
+          onAddRule={(part, scope) => {
+            const { toolCallId } = entry.review;
+            vscode.postMessage({ type: 'security_add_rule', toolCallId, part, scope });
+            dispatch({ type: 'security_rule_requested', toolCallId, part, scope });
+          }}
+        />
+      );
+    }
+    const screeningStage =
+      entry.type === 'tool_call' && entry.toolCallId === state.activeScreening?.toolCallId
+        ? state.activeScreening.stage
+        : null;
+    return (
+      <SessionEntryView key={key} entry={entry} uiSettings={state.uiSettings} screeningStage={screeningStage} />
+    );
   }
 
   return (
@@ -913,6 +980,7 @@ export function App() {
             startedAt={state.toolgenStartedAt}
           />
         )}
+        {strayScreening !== null && <ScreeningLine stage={strayScreening.stage} />}
         {state.namingSession && <NamingIndicator />}
         {state.compacting && <CompactingIndicator />}
         {state.llmWaiting && <LlmWaitingIndicator waiting={state.llmWaiting} />}
@@ -1062,6 +1130,7 @@ export function App() {
               editControl={state.editControl}
               commandControl={state.commandControl}
               editCommandLocked={state.editCommandLocked}
+              screening={state.screening}
               thinkingLevel={state.thinkingLevel}
               thinkingFamily={state.thinkingFamily}
               thinkingTiers={state.thinkingTiers}

@@ -10,6 +10,7 @@
  * its own concern (`ReviewGateController`).
  */
 
+import { parsePermissionScreening } from '../command-screening';
 import type { Envelope } from '../envelope';
 import { makeResponse } from '../envelope';
 import type { AskUserQuestion, GateData, PermissionData, PermissionPart, QuestionData, StuckAlertData } from './types';
@@ -111,6 +112,7 @@ export class PromptGateManager {
       }),
       recovered: env.payload.recovered === true,
       parts,
+      screening: parsePermissionScreening(env.payload.screening),
     };
     this.post({ type: 'permission_request', ...this.permission });
   }
@@ -123,6 +125,7 @@ export class PromptGateManager {
     send(
       makeResponse(String(msg.requestId ?? ''), {
         type: 'prompt.permission.response',
+        // allow | allow_unconfined | deny
         action: String(msg.action ?? 'deny'),
         feedback: String(msg.feedback ?? '') || null,
         remember,

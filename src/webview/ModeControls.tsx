@@ -1,3 +1,5 @@
+import { autonomousScreeningText } from '../command-screening';
+import type { ScreeningInfo } from '../command-screening';
 import type { ThinkingFamily } from '../llm-registry-types';
 import { styles } from './styles';
 import { vscode } from './vscode';
@@ -57,6 +59,8 @@ interface ModeControlsProps {
   commandControl: CommandControl;
   /** True while Autonomous is in effect: Edit/Command are forced and locked. */
   editCommandLocked: boolean;
+  /** Whether command screening is in effect; null until the server says. */
+  screening: ScreeningInfo | null;
   /** Server-owned (doc/SESSIONS.md) — the active local model's current tier, or "". */
   thinkingLevel: string;
   /** Which thinking-tier family (if any) the active local model belongs to. */
@@ -94,6 +98,7 @@ export function ModeControls({
   editControl,
   commandControl,
   editCommandLocked,
+  screening,
   thinkingLevel,
   thinkingFamily,
   thinkingTiers,
@@ -101,6 +106,8 @@ export function ModeControls({
   running,
 }: ModeControlsProps) {
   const { open, setOpen, wrapRef, menuStyle } = useMenuPopup(connected);
+  // "Locked to Permissive" is not the whole story for shell commands.
+  const screeningText = editCommandLocked ? autonomousScreeningText(screening) : '';
 
   // Bound to a `const` before the null check so the narrowing survives into the
   // `.map` callback below — TypeScript drops a *parameter*'s narrowing inside a
@@ -179,6 +186,7 @@ export function ModeControls({
                 onSelect={() => vscode.postMessage({ type: 'command_control_set', commandControl: value })}
               />
             ))}
+            {screeningText !== '' && <div style={styles.sessionGroupText}>{screeningText}</div>}
           </MenuGroup>
           <hr style={styles.sessionGroupDivider} />
           <MenuGroup title="Thinking" note={_thinkingNote(family, thinkingRows.length > 0)}>

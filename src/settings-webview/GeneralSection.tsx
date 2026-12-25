@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { SelectRow } from './SelectRow';
+import type { CommandScreeningSettings } from '../command-screening';
 import type {
   DefaultAgentSettings,
   HousekeeperLlmSettings,
@@ -337,11 +338,54 @@ function StuckDetectionSection({ stuckDetection }: { stuckDetection: StuckDetect
   );
 }
 
+function CommandScreeningSection({ commandScreening }: { commandScreening: CommandScreeningSettings }) {
+  // Same optimistic-local-state + WS-round-trip shape as StuckDetectionSection
+  // above. A failed switch is pushed back as the value still in effect.
+  const [enabled, setEnabled] = useState(commandScreening.enabled);
+  useEffect(() => setEnabled(commandScreening.enabled), [commandScreening]);
+  const { available, reason } = commandScreening;
+  return (
+    <div>
+      <div className="section-subheading">Command screening</div>
+      <p className="intro-text">
+        When Kōdo would ask you about a shell command, it first runs the command in a sandbox that can write only in
+        your workspace and temp folders and has no network. If the sandbox blocks nothing, you are not asked. If it
+        blocks something, Kōdo&apos;s security expert, an AI agent that uses the session&apos;s LLM, allows it, asks
+        you, or denies it with an explanation. A command that a sandbox cannot make safe, such as{' '}
+        <code>git reset --hard</code>, goes to the expert before it runs.
+      </p>
+      <p className="intro-text">
+        This applies to the Smart setting of Tool Control and to Autonomous mode, where you are never asked. With
+        screening off, Smart asks you about these commands, and Autonomous mode runs them without any check.
+      </p>
+      <label className="checkbox-row">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => {
+            const next = (e.target as HTMLInputElement).checked;
+            setEnabled(next);
+            vscode.postMessage({ type: 'set_command_screening', enabled: next });
+          }}
+        />
+        Screen commands in a sandbox
+      </label>
+      {!available && (
+        <p className="intro-text">
+          <strong>This setting has no effect here, because this machine has no sandbox.</strong>
+          {reason !== '' && ` ${reason}`} Kōdo handles commands as if screening were off.
+        </p>
+      )}
+    </div>
+  );
+}
+
 interface GeneralSectionProps {
   uiSettings: UiSettings;
   stuckDetection: StuckDetectionSettings;
   housekeeperLlm: HousekeeperLlmSettings;
   defaultAgent: DefaultAgentSettings;
+  commandScreening: CommandScreeningSettings;
 }
 
 export function GeneralSection({
@@ -349,6 +393,7 @@ export function GeneralSection({
   stuckDetection,
   housekeeperLlm,
   defaultAgent,
+  commandScreening,
 }: GeneralSectionProps) {
   return (
     <div>
@@ -366,6 +411,8 @@ export function GeneralSection({
       <HousekeeperLlmSection housekeeperLlm={housekeeperLlm} />
       <hr className="section-divider" />
       <StuckDetectionSection stuckDetection={stuckDetection} />
+      <hr className="section-divider" />
+      <CommandScreeningSection commandScreening={commandScreening} />
     </div>
   );
 }

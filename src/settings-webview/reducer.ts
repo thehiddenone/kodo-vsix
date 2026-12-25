@@ -1,6 +1,7 @@
 /** Host-pushed state: a plain merge-patch reducer mirroring the original
  *  `update` message handler's per-field defaulting exactly. */
 
+import { DEFAULT_COMMAND_SCREENING } from '../command-screening';
 import type { KodoSettingsState } from './types';
 
 export const initial: KodoSettingsState = {
@@ -13,6 +14,7 @@ export const initial: KodoSettingsState = {
   notes: { delivery: 'on_demand' },
   housekeeperLlm: { selected: '', options: [] },
   defaultAgent: { selected: '', effective: '', agents: [] },
+  commandScreening: DEFAULT_COMMAND_SCREENING,
   llamaCpp: { installedVersion: null, latestVersion: null, latestChecking: false, busy: false },
   dwarfStar: {
     installedCommit: null,
@@ -86,6 +88,9 @@ export function reducer(state: KodoSettingsState, action: Action): KodoSettingsS
   }
   if (data.defaultAgent && typeof data.defaultAgent === 'object') {
     next.defaultAgent = data.defaultAgent;
+  }
+  if (data.commandScreening && typeof data.commandScreening === 'object') {
+    next.commandScreening = data.commandScreening;
   }
   if (data.housekeeperLlm && typeof data.housekeeperLlm === 'object') {
     next.housekeeperLlm = data.housekeeperLlm;

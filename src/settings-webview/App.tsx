@@ -174,6 +174,7 @@ export function App() {
             stuckDetection={state.stuckDetection}
             housekeeperLlm={state.housekeeperLlm}
             defaultAgent={state.defaultAgent}
+            commandScreening={state.commandScreening}
           />
         )}
         {selectedKey === 'sessions' && (

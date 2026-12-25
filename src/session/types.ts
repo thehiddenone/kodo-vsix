@@ -6,6 +6,7 @@
  */
 
 import type * as vscode from 'vscode';
+import type { PermissionScreening } from '../command-screening';
 import type { Envelope } from '../envelope';
 import type { SamplingContext, ThinkingContext, ThinkingFamily } from '../llm-registry-types';
 import type { LlmSelection } from '../session-llm';
@@ -222,6 +223,8 @@ export interface PermissionData {
    *  (doc/SECURITY_RULES_PLAN.md §2.6) — empty for an ordinary Allow/Deny-only
    *  prompt with no offer. */
   parts: PermissionPart[];
+  /** Set when the prompt comes from command screening, else null. */
+  screening: PermissionScreening | null;
 }
 
 /** The outstanding `prompt.stuck_alert` request — the stuck-agent watchdog

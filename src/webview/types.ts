@@ -1,5 +1,12 @@
 // Shared data, state, and action types for the Kōdo WebView.
 import type { BenchmarkActivity, BenchmarkView } from '../benchmark-view';
+import type {
+  ActiveScreening,
+  PermissionScreening,
+  ScreeningInfo,
+  ScreeningStage,
+  SecurityReview,
+} from '../command-screening';
 import type { SamplingParamSpec, SamplingValues, ThinkingFamily } from '../llm-registry-types';
 import type { NoteRef } from '../note-refs';
 import type { ParamChange } from './paramChanges';
@@ -193,6 +200,14 @@ export interface PermissionParamRow {
   value: string;
 }
 
+/** One "always allow" choice on a `security_review` entry, parallel to
+ *  `review.parts`. `error` is why the last attempt failed, or ''. */
+export interface ReviewRuleState {
+  status: 'offered' | 'pending' | 'added';
+  scope: 'session' | 'global' | null;
+  error: string;
+}
+
 /** The generalized `(executable, subcommand)` shape a permission prompt may
  *  offer to permanently allow (doc/SECURITY_RULES_PLAN.md §2.2) — e.g.
  *  `{executable: 'git', subcommand: 'push'}` for `git push origin main`. A
@@ -240,6 +255,9 @@ export interface PermissionData {
    *  command order (doc/SECURITY_RULES_PLAN.md §2.6) — empty for an
    *  ordinary Allow/Deny-only prompt with no offer. */
   parts: PermissionPart[];
+  /** What the sandbox blocked and what the security expert says, when the
+   *  prompt comes from command screening; else null. */
+  screening: PermissionScreening | null;
 }
 
 /** The outstanding prompt.stuck_alert request — the stuck-agent watchdog
@@ -534,6 +552,10 @@ export type SessionEntry =
   // absolute path for a workspace-escape/path rule). Persisted as a
   // "security_rule_added" marker and replayed via session_history on reload.
   | { type: 'security_rule_added'; scope: 'session' | 'global'; offer: RuleOffer; exclude_from_context: true }
+  // One decision of the command-screening security expert (kodo
+  // doc/COMMAND_SCREENING.md §9), with the "always allow" choices of an
+  // `allow`. Persisted as a "security_review" marker and replayed on reload.
+  | { type: 'security_review'; review: SecurityReview; rules: ReviewRuleState[]; exclude_from_context: true }
   // Any watchdog course-correction (doc/STUCK_DETECTION.md §2.5) — an
   // ordinary stall nudge, the missing-`return_result` reminder, or either
   // mid-stream detector's notice (cyclic-thinking §2.7, think-in-tool-call
@@ -717,6 +739,10 @@ export interface State {
   /** Outstanding security permission prompt, or null. Replaces the prompt
    *  input (like pendingGate) until the user allows or denies. */
   pendingPermission: PermissionData | null;
+  /** Whether command screening is in effect here; null until the server says. */
+  screening: ScreeningInfo | null;
+  /** The command being screened right now, or null. */
+  activeScreening: ActiveScreening | null;
   /** Outstanding stuck-agent alarm, or null. Replaces the prompt input (like
    *  pendingGate) until the user unsticks the agent or dismisses it. */
   pendingStuckAlert: StuckAlertData | null;
@@ -937,7 +963,7 @@ export type Action =
   | { type: 'question_request'; requestId: string; toolCallId: string; questions: AskUserQuestion[] }
   | { type: 'question_answered'; toolCallId: string; answers: AskUserAnswer[] }
   | { type: 'question_cleared' }
-  | { type: 'permission_request'; requestId: string; toolCallId: string; toolName: string; externalName: string; risk: string; intent: string; reason: string; params: PermissionParamRow[]; recovered: boolean; parts: PermissionPart[] }
+  | { type: 'permission_request'; requestId: string; toolCallId: string; toolName: string; externalName: string; risk: string; intent: string; reason: string; params: PermissionParamRow[]; recovered: boolean; parts: PermissionPart[]; screening: PermissionScreening | null }
   | { type: 'permission_cleared' }
   | { type: 'stuck_alert_request'; requestId: string; agentName: string; displayName: string; reasons: string[] }
   | { type: 'stuck_alert_cleared' }
@@ -1047,4 +1073,9 @@ export type Action =
     }
   | { type: 'plan_conflict_critical'; message: string }
   | { type: 'security_rule_added'; scope: 'session' | 'global'; offer: RuleOffer }
+  | { type: 'security_review'; review: SecurityReview }
+  | { type: 'security_rule_requested'; toolCallId: string; part: number; scope: 'session' | 'global' }
+  | { type: 'security_rule_result'; toolCallId: string; part: number; scope: 'session' | 'global'; error: string }
+  | { type: 'security_screening'; toolCallId: string; stage: ScreeningStage }
+  | { type: 'screening_state'; info: ScreeningInfo | null; active: ActiveScreening | null }
   | ({ type: 'ui_settings' } & UiSettings);

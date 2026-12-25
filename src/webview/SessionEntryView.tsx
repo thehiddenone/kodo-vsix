@@ -7,6 +7,8 @@ import { Markdown } from './markdown';
 import { ThinkingBlock, CompactionBlock, WebSearchBlock } from './StreamingBlocks';
 import { RunCommandProgress } from './indicators';
 import { noteChipTitle } from '../note-refs';
+import { ScreeningLine } from './ScreeningParts';
+import type { ScreeningStage } from '../command-screening';
 import { completionLabel, tokenRate, APPROX_TOKENS_TITLE, formatTimestamp } from './format';
 
 /**
@@ -234,9 +236,11 @@ interface SessionEntryViewProps {
   /** False where a tool call's paths are not this machine's — a benchmark
    *  trial's, which live in its container — so no "open file" link. */
   fileLinks?: boolean;
+  /** What command screening is doing with this tool call right now. */
+  screeningStage?: ScreeningStage | null;
 }
 
-export function SessionEntryView({ entry, uiSettings, fileLinks = true }: SessionEntryViewProps) {
+export function SessionEntryView({ entry, uiSettings, fileLinks = true, screeningStage = null }: SessionEntryViewProps) {
   switch (entry.type) {
     case 'user_message': {
       const showTs = uiSettings.showTimestamps && entry.ts !== null;
@@ -342,6 +346,7 @@ export function SessionEntryView({ entry, uiSettings, fileLinks = true }: Sessio
             )}
           </div>
           {entry.toolName === 'web_search' && <WebSearchBlock entry={entry} />}
+          {screeningStage !== null && !resultArrived && <ScreeningLine stage={screeningStage} />}
           {showProgress && (
             <RunCommandProgress
               timeoutSeconds={entry.timeoutSeconds!}
@@ -424,6 +429,10 @@ export function SessionEntryView({ entry, uiSettings, fileLinks = true }: Sessio
         </div>
       );
     }
+    case 'security_review':
+      // Rendered by App.tsx as a <SecurityReviewView> (its choices need the
+      // dispatch); never reached from the feed map.
+      return null;
     case 'nudge':
       // Any watchdog course-correction (doc/STUCK_DETECTION.md §2.5) — an
       // ordinary stall nudge, the missing-`return_result` reminder, or

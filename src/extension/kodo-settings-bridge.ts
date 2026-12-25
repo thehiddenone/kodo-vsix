@@ -61,6 +61,7 @@ import { broadcastUiSettings, readUiSettings, writeUiSettings } from './settings
 import { state } from './state';
 import { fetchNotesSettings, parseNotesSettings } from './notes-settings';
 import { fetchStuckDetection, parseStuckDetection } from './stuck-detection';
+import { fetchCommandScreening, setCommandScreening } from './command-screening';
 import { fetchDefaultAgent, parseDefaultAgent } from './default-agent';
 import { fetchHousekeeperLlm } from './housekeeper-llm';
 import { applySessionPlacement, findBySessionId, newSession, openExistingSession } from './window-sessions';
@@ -535,7 +536,9 @@ export async function openKodoSettings(
   selectSection?: string,
   localModelModal?: LocalModelModal,
 ): Promise<void> {
-  const [rules, stuckDetection, housekeeperLlm, defaultAgent, sessions, skills, agents, notes] =
+  const [
+    rules, stuckDetection, housekeeperLlm, defaultAgent, sessions, skills, agents, notes, commandScreening,
+  ] =
     await Promise.all([
       fetchGlobalRules(),
       fetchStuckDetection(),
@@ -545,6 +548,7 @@ export async function openKodoSettings(
       fetchSkillsForPanel(),
       fetchAgentsForPanel(),
       fetchNotesSettings(),
+      fetchCommandScreening(),
     ]);
   // The one deliberate exception to "fetch before opening": the llama.cpp
   // version check is started here but never awaited — awaiting it delayed the
@@ -589,7 +593,7 @@ export async function openKodoSettings(
       agentReport: null, harborOptions: null,
       llamaCpp: llamaCppInfoForPanel(),
       dwarfStar: dwarfStarInfoForPanel(),
-      skillScan: null, skillInstall: null, hfSearch: null,
+      skillScan: null, skillInstall: null, hfSearch: null, commandScreening,
       uiSettings, hfTokens: hfTokens.listTokens(), ...localInference, ...cloudAi,
     },
     (msg) => void onKodoSettingsMessage(msg),
@@ -606,6 +610,7 @@ export async function openKodoSettings(
     rules, stuckDetection, housekeeperLlm, defaultAgent, sessions, skills, agents, notes, uiSettings,
     llamaCpp: llamaCppInfoForPanel(),
     dwarfStar: dwarfStarInfoForPanel(),
+    commandScreening,
     hfTokens: hfTokens.listTokens(), ...localInference, ...cloudAi,
   });
 }
@@ -924,6 +929,10 @@ async function onKodoSettingsMessage(msg: KodoSettingsMessage): Promise<void> {
     } catch {
       vscode.window.showErrorMessage('Kōdo: could not reach the server to update the notes setting.');
     }
+    return;
+  }
+  if (msg.type === 'set_command_screening') {
+    KodoSettingsPanel.instance?.update({ commandScreening: await setCommandScreening(msg.enabled) });
     return;
   }
   if (msg.type === 'set_default_agent') {

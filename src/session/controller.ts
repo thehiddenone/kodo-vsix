@@ -48,6 +48,7 @@ import { AttachmentManager } from './attachment-manager';
 import { ModeToggleController } from './mode-toggle-controller';
 import { PromptGateManager } from './prompt-gate-manager';
 import { ReviewGateController } from './review-gate-controller';
+import { ScreeningController } from './screening-controller';
 import type { SessionHost, SessionPlacement } from './session-host';
 import type {
   AgentRunRequest,
@@ -82,6 +83,7 @@ export class SessionController {
   private readonly attachments: AttachmentManager;
   private readonly gates: PromptGateManager;
   private readonly review: ReviewGateController;
+  private readonly screening: ScreeningController;
   private readonly modeToggle: ModeToggleController;
   private readonly activity: ActivityCache;
   /** A benchmark session's run (kodo doc/BENCHMARK_SESSIONS.md §4): fed by
@@ -136,6 +138,7 @@ export class SessionController {
     this.attachments = new AttachmentManager(post, deps.getProjectRoot);
     this.gates = new PromptGateManager(post);
     this.review = new ReviewGateController(post);
+    this.screening = new ScreeningController(post, send);
     this.modeToggle = new ModeToggleController(deps.getThinkingContext(null), post, send);
     this.activity = new ActivityCache(host, post);
 
@@ -281,6 +284,7 @@ export class SessionController {
   private _onStatus(connected: boolean): void {
     this.connected = connected;
     this._post({ type: 'status', connected });
+    this.screening.setConnected(connected);
     if (connected) {
       this._sendHello();
     } else if (this.deleting) {
@@ -380,6 +384,9 @@ export class SessionController {
         break;
       case 'permission_respond':
         this.gates.respondPermission(msg, send);
+        break;
+      case 'security_add_rule':
+        this.screening.addRule(msg);
         break;
       case 'stuck_alert_respond':
         this.gates.respondStuckAlert(msg, send);
@@ -712,6 +719,8 @@ export class SessionController {
     }
     this.modeToggle.rehydrateAwaitingLlm();
     this.activity.rehydrateTail();
+    // Before the gates: an open permission prompt replaces the stage line.
+    this.screening.rehydrate();
     this.gates.rehydrate();
     this.review.rehydrate();
     this.activity.rehydrateResumeOffer();
@@ -755,6 +764,10 @@ export class SessionController {
     }
 
     const evtType = String(env.payload.type ?? '');
+
+    if (this.screening.handleEnvelope(env, evtType)) {
+      return;
+    }
 
     if (env.kind === 'response' && evtType === 'pong') {
       this._post({ type: 'pong' });
@@ -826,6 +839,7 @@ export class SessionController {
       this._adoptSamplingValues(env.payload.sampling);
       this._adoptLlm(env.payload.llm);
       this._adoptWorkingDir(env.payload);
+      this.screening.applyState(env.payload);
       this._adoptBenchmarkJob(env.payload.job);
       return;
     }
@@ -1111,6 +1125,7 @@ export class SessionController {
     this._adoptLlm(state?.llm);
     if (state) {
       this._adoptWorkingDir(state);
+      this.screening.applyState(state);
     }
     // A restored tab that is already in front fires no view-state change, so
     // put its LLM into the sidebar now (a no-op while it is unbound).

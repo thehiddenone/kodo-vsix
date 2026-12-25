@@ -3,6 +3,9 @@ import { DEFAULT_UI_SETTINGS } from './types';
 import { coerceParamChanges } from './paramChanges';
 import { mergeActivity } from '../benchmark-view';
 import { parseNoteRefs } from '../note-refs';
+import { parseSecurityReview } from '../command-screening';
+import type { SecurityReview } from '../command-screening';
+import type { ReviewRuleState, RuleOffer } from './types';
 
 /**
  * Put *entry* right before the feed's trailing user message, or at the end when
@@ -222,6 +225,11 @@ function wireEntryToSessionEntry(e: Record<string, unknown>, ctx: HistoryConvers
       exclude_from_context: true,
     };
   }
+  if (type === 'security_review') {
+    // Replay of the server's persisted "security_review" marker — the same
+    // entry the live action adds.
+    return reviewEntry(parseSecurityReview(e));
+  }
   if (type === 'nudge') {
     // Replay of a persisted "nudge"-kind message (doc/STUCK_DETECTION.md
     // §2.5) — same yellow <kodo_warn> notice the live 'nudge' action
@@ -328,6 +336,68 @@ function wireEntryToSessionEntry(e: Record<string, unknown>, ctx: HistoryConvers
     };
   }
   return null;
+}
+
+function reviewEntry(review: SecurityReview): Extract<SessionEntry, { type: 'security_review' }> {
+  return {
+    type: 'security_review',
+    review,
+    rules: review.parts.map(() => ({ status: 'offered', scope: null, error: '' })),
+    exclude_from_context: true,
+  };
+}
+
+/** The feed after a rule was added: every earlier review that offers the same
+ *  rule shows it as added, so it cannot be added twice. Later reviews are left
+ *  alone: one that still offers the rule means the user deleted it since. */
+function withRuleAdded(session: SessionEntry[], scope: 'session' | 'global', offer: RuleOffer): SessionEntry[] {
+  return session.map((e) =>
+    e.type !== 'security_review'
+      ? e
+      : {
+          ...e,
+          rules: e.rules.map((rule, i) => {
+            const own = e.review.parts[i].ruleOffer;
+            return own !== null && own.executable === offer.executable && own.subcommand === offer.subcommand
+              ? { status: 'added', scope, error: '' }
+              : rule;
+          }),
+        },
+  );
+}
+
+/** {@link withRuleAdded} for every rule a replayed history added. */
+function withReplayedRules(entries: SessionEntry[]): SessionEntry[] {
+  let feed: SessionEntry[] = [];
+  for (const e of entries) {
+    if (e.type === 'security_rule_added') {
+      feed = withRuleAdded(feed, e.scope, e.offer);
+    }
+    feed.push(e);
+  }
+  return feed;
+}
+
+/** Set the state of one rule choice. Both reviews of a call (before and after
+ *  its run) carry the same parts, and the wire names only call and part. */
+function withRuleState(
+  session: SessionEntry[],
+  toolCallId: string,
+  part: number,
+  next: ReviewRuleState,
+): SessionEntry[] {
+  return session.map((e) =>
+    e.type === 'security_review' && e.review.toolCallId === toolCallId
+      ? { ...e, rules: e.rules.map((rule, i) => (i === part && rule.status !== 'added' ? next : rule)) }
+      : e,
+  );
+}
+
+/** Stop the timeout bar of one call: nothing runs during a review or a prompt. */
+function withClockStopped(session: SessionEntry[], toolCallId: string): SessionEntry[] {
+  return session.map((e) =>
+    e.type === 'tool_call' && e.toolCallId === toolCallId && e.startedAt !== null ? { ...e, startedAt: null } : e,
+  );
 }
 
 /** The fields a plan widget carries, from either a live action or a replayed
@@ -442,6 +512,7 @@ export function reducer(state: State, action: Action): State {
         pendingGate: null,
         pendingQuestion: null,
         pendingPermission: null,
+        activeScreening: null,
         pendingStuckAlert: null,
         pendingFileReview: null,
         fileReviewSelection: null,
@@ -561,7 +632,8 @@ export function reducer(state: State, action: Action): State {
           break;
         }
       }
-      return patched ? { ...state, session } : state;
+      const activeScreening = state.activeScreening?.toolCallId === action.toolCallId ? null : state.activeScreening;
+      return patched ? { ...state, session, activeScreening } : { ...state, activeScreening };
     }
     case 'thinking_token':
       return { ...state, streamingThinking: state.streamingThinking + action.text, thinkingActive: true, thinkingStartedAt: state.thinkingStartedAt ?? Date.now(), awaitingLlm: false };
@@ -831,8 +903,12 @@ export function reducer(state: State, action: Action): State {
       // The security layer wants an allow/deny for one gated tool call. The
       // panel is transient (never a session entry): the gated tool_call card
       // is already in the feed, and its result records the outcome.
+      // It also stops the call's timeout bar and stage line: with command
+      // screening the prompt can come after the command already ran.
       return {
         ...state,
+        session: withClockStopped(state.session, action.toolCallId),
+        activeScreening: state.activeScreening?.toolCallId === action.toolCallId ? null : state.activeScreening,
         pendingPermission: {
           requestId: action.requestId,
           toolCallId: action.toolCallId,
@@ -844,6 +920,7 @@ export function reducer(state: State, action: Action): State {
           params: action.params,
           recovered: action.recovered,
           parts: action.parts,
+          screening: action.screening,
         },
         streaming: false,
         awaitingLlm: false,
@@ -1043,9 +1120,52 @@ export function reducer(state: State, action: Action): State {
       return {
         ...state,
         session: [
-          ...state.session,
+          ...withRuleAdded(state.session, action.scope, action.offer),
           { type: 'security_rule_added', scope: action.scope, offer: action.offer, exclude_from_context: true },
         ],
+      };
+    case 'security_review':
+      return { ...state, session: [...state.session, reviewEntry(action.review)] };
+    case 'security_rule_requested':
+      return {
+        ...state,
+        session: withRuleState(state.session, action.toolCallId, action.part, {
+          status: 'pending',
+          scope: action.scope,
+          error: '',
+        }),
+      };
+    case 'security_rule_result':
+      return {
+        ...state,
+        session: withRuleState(
+          state.session,
+          action.toolCallId,
+          action.part,
+          action.error === ''
+            ? { status: 'added', scope: action.scope, error: '' }
+            : { status: 'offered', scope: null, error: action.error },
+        ),
+      };
+    case 'security_screening': {
+      const { toolCallId, stage } = action;
+      const running = stage === 'confined_run' || stage === 'rerun';
+      const current = state.activeScreening?.toolCallId === toolCallId ? null : state.activeScreening;
+      return {
+        ...state,
+        session: running ? state.session : withClockStopped(state.session, toolCallId),
+        activeScreening: stage === 'done' ? current : { toolCallId, stage },
+      };
+    }
+    case 'screening_state':
+      return {
+        ...state,
+        screening: action.info,
+        // While the prompt for that call is open the user decides, not the expert.
+        activeScreening:
+          action.active !== null && action.active.toolCallId === state.pendingPermission?.toolCallId
+            ? null
+            : action.active,
       };
     case 'greeting':
       // A brand-new session's server-generated opening greeting
@@ -1323,7 +1443,7 @@ export function reducer(state: State, action: Action): State {
           (e.type === 'tool_call' && !historicalToolCallIds.has(e.toolCallId)) ||
           (e.type === 'ask_user' && !historicalAskUserIds.has(e.toolCallId)),
       );
-      return { ...state, session: [...entries, ...liveOnly] };
+      return { ...state, session: [...withReplayedRules(entries), ...liveOnly] };
     }
     case 'interrupted': {
       // The user clicked Stop mid-turn (server phase -> "stopped"). Commit any
@@ -1337,6 +1457,7 @@ export function reducer(state: State, action: Action): State {
       return {
         ...state,
         session: [...baseSession, { type: 'interrupted', exclude_from_context: true }],
+        activeScreening: null,
         streamingTokens: '',
         streamingThinking: '',
         thinkingActive: false,
@@ -1367,6 +1488,7 @@ export function reducer(state: State, action: Action): State {
           ...baseSession,
           { type: 'error_notice', message: action.message, recoverable: action.recoverable, exclude_from_context: true },
         ],
+        activeScreening: null,
         streamingTokens: '',
         streamingThinking: '',
         thinkingActive: false,
@@ -1446,6 +1568,8 @@ export const initial: State = {
   pendingGate: null,
   pendingQuestion: null,
   pendingPermission: null,
+  screening: null,
+  activeScreening: null,
   pendingStuckAlert: null,
   pendingFileReview: null,
   fileReviewSelection: null,

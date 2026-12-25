@@ -6,6 +6,7 @@
 
 import type { AwsConfigureMode } from '../aws-cli';
 import type { ApiKeyEntry } from '../cloud-credentials';
+import type { CommandScreeningSettings } from '../command-screening';
 import type { HfTokenEntry } from '../hf-tokens';
 import type {
   CloudRegistry,
@@ -583,6 +584,7 @@ export interface KodoSettingsState {
   notes: NotesSettings;
   housekeeperLlm: HousekeeperLlmSettings;
   defaultAgent: DefaultAgentSettings;
+  commandScreening: CommandScreeningSettings;
   llamaCpp: LlamaCppInfo;
   dwarfStar: DwarfStarInfo;
   sessions: SessionListEntry[];
@@ -690,6 +692,7 @@ export type KodoSettingsMessage =
   | ({ type: 'set_notes_settings' } & NotesSettings)
   | { type: 'set_housekeeper_llm'; id: string }
   | { type: 'set_default_agent'; name: string }
+  | { type: 'set_command_screening'; enabled: boolean }
   | { type: 'set_ui_settings'; patch: UiSettingsPatch }
   | { type: 'install_llamacpp' }
   | { type: 'uninstall_llamacpp' }

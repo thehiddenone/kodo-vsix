@@ -212,3 +212,12 @@ suite('settings reducer — notes', () => {
     assert.deepStrictEqual(reducer(next, { type: 'patch', data: { rules: [] } }).notes, { delivery: 'list_all' });
   });
 });
+
+suite('settings reducer — command screening', () => {
+  test('a patch carrying the setting reaches the state, and others leave it alone', () => {
+    const commandScreening = { enabled: false, available: false, reason: 'No bwrap.' };
+    const next = reducer(initial, { type: 'patch', data: { commandScreening } });
+    assert.deepStrictEqual(next.commandScreening, commandScreening);
+    assert.deepStrictEqual(reducer(next, { type: 'patch', data: { rules: [] } }).commandScreening, commandScreening);
+  });
+});

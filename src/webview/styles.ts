@@ -405,6 +405,14 @@ export const styles = {
     overflow: 'hidden',
     textOverflow: 'ellipsis',
   },
+  // A sentence under a group's rows (what Autonomous means for commands).
+  sessionGroupText: {
+    padding: '2px 8px 4px',
+    fontSize: '11px',
+    lineHeight: 1.35,
+    opacity: 0.85,
+    whiteSpace: 'normal' as const,
+  },
   // Separator between two groups, matching the `---` rules in the design.
   sessionGroupDivider: {
     border: 'none',
@@ -949,6 +957,53 @@ export const styles = {
   securityRuleAddedIcon: {
     flexShrink: 0,
   },
+  // Command screening (kodo doc/COMMAND_SCREENING.md §9): the tool card's
+  // stage line, and the security expert's entry in the feed.
+  screeningLine: {
+    fontSize: '11px',
+    color: 'var(--vscode-descriptionForeground)',
+    marginLeft: '4px',
+    marginTop: '2px',
+    marginBottom: '2px',
+  },
+  screeningList: {
+    margin: 0,
+    paddingLeft: '16px',
+    wordBreak: 'break-word',
+  },
+  securityReviewSource: {
+    color: 'var(--vscode-descriptionForeground)',
+    fontStyle: 'italic',
+  },
+  securityReviewPart: {
+    marginLeft: '4px',
+    marginBottom: '4px',
+  },
+  securityReviewChoice: {
+    display: 'flex',
+    flexWrap: 'wrap' as const,
+    alignItems: 'baseline',
+    gap: '6px',
+    fontSize: '12px',
+  },
+  securityReviewBtn: {
+    background: 'var(--vscode-button-secondaryBackground, transparent)',
+    color: 'var(--vscode-button-secondaryForeground, var(--vscode-foreground))',
+    border: '1px solid var(--vscode-panel-border)',
+    borderRadius: '2px',
+    padding: '1px 8px',
+    fontSize: '11px',
+    cursor: 'pointer',
+  },
+  securityReviewBtnBusy: {
+    opacity: 0.5,
+    cursor: 'default',
+  },
+  securityReviewError: {
+    fontSize: '12px',
+    color: 'var(--vscode-errorForeground)',
+    marginTop: '2px',
+  },
   // Outstanding findings offered at the approval gate for individual
   // resolution. Sits between the file list and the actions, because it is part
   // of composing the response rather than a record of it.
@@ -1365,6 +1420,17 @@ export const styles = {
     color: 'var(--vscode-descriptionForeground)',
     fontStyle: 'italic',
     marginBottom: '8px',
+  },
+  // What the sandbox blocked and what Allow would permit.
+  permissionScreening: {
+    fontSize: '12px',
+    lineHeight: '1.5',
+    marginBottom: '8px',
+    maxHeight: '220px',
+    overflowY: 'auto',
+  },
+  permissionScreeningBlock: {
+    marginBottom: '6px',
   },
   permissionIntentLabel: {
     fontStyle: 'normal',
