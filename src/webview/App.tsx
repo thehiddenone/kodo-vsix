@@ -39,6 +39,7 @@ import { FooterButton } from './FooterButton';
 import { BenchmarkPanel } from './BenchmarkPanel';
 import type { BenchmarkView } from '../benchmark-view';
 import { benchmarkActive } from '../benchmark-view';
+import { parseNoteRefs } from '../note-refs';
 /** How close to the bottom (px) counts as "at the bottom" for the auto-scroll
  *  feed — a small tolerance absorbs sub-pixel rounding from browser zoom. */
 const STREAM_BOTTOM_EPSILON = 4;
@@ -183,6 +184,9 @@ export function App() {
           dispatch({ type: 'sent_attachments', attachments });
           break;
         }
+        case 'sent_notes':
+          dispatch({ type: 'sent_notes', notes: parseNoteRefs(msg.notes) });
+          break;
         case 'token':
           dispatch({ type: 'token', text: String(msg.text ?? '') });
           break;

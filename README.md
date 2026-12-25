@@ -156,7 +156,7 @@ To be explicit, this isn't the same rigor at a smaller scale: the Problem Solver
 
 ## Where your things live
 
-Everything global goes under `~/.kodo/`: the venv, the llama.cpp and DwarfStar builds, model files, logs, settings, and every saved session. Per-project state (specs, the checkpoint mirror, the `kodo.md` manifest) lives in a `.kodo/` directory inside the workspace. Cloud API keys are in none of those files; they live in VS Code's encrypted secret storage.
+Everything global goes under `~/.kodo/`: the venv, the llama.cpp and DwarfStar builds, model files, logs, settings, every saved session, and the notes and standing instructions (`kodo.md`) for all projects. Per-project state (specs, the checkpoint mirror, and the project's own notes and `kodo.md`) lives in a `.kodo/` directory inside the workspace. Cloud API keys are in none of those files; they live in VS Code's encrypted secret storage.
 
 There is exactly **one Kōdo server per machine**: a background process that every window shares, which is why parallel sessions in different windows behave sanely. It survives window reloads and shuts itself down a few seconds after the last window disconnects. You never need to kill it.
 

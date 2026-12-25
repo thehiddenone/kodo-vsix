@@ -6,6 +6,7 @@ import type { SessionEntry, DiffLinkData, CheckpointData, UiSettings } from './t
 import { Markdown } from './markdown';
 import { ThinkingBlock, CompactionBlock, WebSearchBlock } from './StreamingBlocks';
 import { RunCommandProgress } from './indicators';
+import { noteChipTitle } from '../note-refs';
 import { completionLabel, tokenRate, APPROX_TOKENS_TITLE, formatTimestamp } from './format';
 
 /**
@@ -247,7 +248,7 @@ export function SessionEntryView({ entry, uiSettings, fileLinks = true }: Sessio
               previous block" spacing this bubble normally supplies itself. */}
           <div style={showTs ? { ...styles.userPrompt, marginTop: 0 } : styles.userPrompt}>
             <div style={styles.userPromptText}>{entry.content}</div>
-            {entry.attachments.length > 0 && (
+            {entry.attachments.length + entry.notes.length > 0 && (
               <div style={styles.userPromptAttachments}>
                 {entry.attachments.map((a, i) => (
                   <div
@@ -259,6 +260,18 @@ export function SessionEntryView({ entry, uiSettings, fileLinks = true }: Sessio
                   >
                     <span style={styles.sentAttachIcon}>📄</span>
                     <span style={styles.attachChipName}>{a.name}</span>
+                  </div>
+                ))}
+                {entry.notes.map((n) => (
+                  <div
+                    key={n.path}
+                    style={styles.sentAttachChip}
+                    title={noteChipTitle(n)}
+                    role="button"
+                    onClick={() => vscode.postMessage({ type: 'open_file', path: n.path })}
+                  >
+                    <span style={styles.sentAttachIcon}>📝</span>
+                    <span style={styles.attachChipName}>{n.name}</span>
                   </div>
                 ))}
               </div>

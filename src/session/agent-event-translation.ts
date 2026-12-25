@@ -1,13 +1,14 @@
 /**
  * Envelope → webview-message translations (plus the odd native notification)
  * that touch no controller state at all — agent/tool-call narration, error/
- * diagnostic events, and the sent-attachments echo. Split out from
+ * diagnostic events, and the sent-attachments and attached-notes echoes. Split out from
  * `controller.ts`'s `_onEnvelope` purely to shrink that dispatcher; every
  * branch here is a pure "given this event, post/notify this" mapping.
  */
 
 import * as vscode from 'vscode';
 import type { Envelope } from '../envelope';
+import { parseNoteRefs } from '../note-refs';
 
 type Post = (msg: Record<string, unknown>) => void;
 
@@ -55,6 +56,13 @@ export function handleStatelessEnvelope(env: Envelope, evtType: string, post: Po
       return { name: String(rec.name ?? ''), path: String(rec.path ?? '') };
     });
     post({ type: 'sent_attachments', attachments });
+    return true;
+  }
+
+  // Kōdo matched this prompt against the notes and attached the matches: show
+  // them as chips on the just-sent bubble.
+  if (env.kind === 'event' && evtType === 'user.notes') {
+    post({ type: 'sent_notes', notes: parseNoteRefs(env.payload.notes) });
     return true;
   }
 

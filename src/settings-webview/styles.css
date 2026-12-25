@@ -82,6 +82,13 @@
       cursor: pointer;
       flex-shrink: 0;
     }
+    .radio-row-described { align-items: flex-start; }
+    .radio-row-described input { margin-top: 2px; }
+    .radio-description {
+      color: var(--vscode-descriptionForeground);
+      line-height: 1.5;
+      margin: 2px 0 0;
+    }
     .radio-row:has(input:disabled), .checkbox-row:has(input:disabled) {
       opacity: 0.5;
       cursor: default;

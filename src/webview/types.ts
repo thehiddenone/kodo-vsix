@@ -1,6 +1,7 @@
 // Shared data, state, and action types for the Kōdo WebView.
 import type { BenchmarkActivity, BenchmarkView } from '../benchmark-view';
 import type { SamplingParamSpec, SamplingValues, ThinkingFamily } from '../llm-registry-types';
+import type { NoteRef } from '../note-refs';
 import type { ParamChange } from './paramChanges';
 
 /** Edit Control posture the Edit toggle cycles through. `smart` is the default. */
@@ -442,6 +443,8 @@ export type SessionEntry =
       type: 'user_message';
       content: string;
       attachments: AttachedFileRef[];
+      /** Notes Kōdo attached to this prompt; empty unless that choice is on. */
+      notes: NoteRef[];
       /** Client epoch-ms clock when sent (live) or the server's persisted `ts`
        *  parsed via `Date.parse` (history) — null only if that parse fails.
        *  Backs the opt-in "Show Timestamps" line; see `UiSettings`. */
@@ -989,6 +992,7 @@ export type Action =
   | { type: 'attachment_removed'; id: string }
   | { type: 'attachments_cleared' }
   | { type: 'sent_attachments'; attachments: AttachedFileRef[] }
+  | { type: 'sent_notes'; notes: NoteRef[] }
   | {
       type: 'context_stats';
       currentTokens: number;

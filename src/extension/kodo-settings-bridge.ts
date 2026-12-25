@@ -2,7 +2,7 @@
  * Everything that opens the Kōdo Settings panel and answers the messages it
  * sends back — the fetch-then-createOrShow sequence, the sidebar's two
  * "jump to a specific tab" entry points, and the full `KodoSettingsMessage`
- * dispatch (rules, stuck-detection, llama.cpp, sessions, HF tokens, cloud
+ * dispatch (rules, stuck-detection, notes, llama.cpp, sessions, HF tokens, cloud
  * keys/models, and the former "Local Inference" panel's message set).
  */
 
@@ -59,6 +59,7 @@ import { currentWorkspaceShapeForList, parseRememberedWorkspace, resumeSessionIn
 import { fetchGlobalRules, parseRuleEntries } from './security-rules';
 import { broadcastUiSettings, readUiSettings, writeUiSettings } from './settings-io';
 import { state } from './state';
+import { fetchNotesSettings, parseNotesSettings } from './notes-settings';
 import { fetchStuckDetection, parseStuckDetection } from './stuck-detection';
 import { fetchDefaultAgent, parseDefaultAgent } from './default-agent';
 import { fetchHousekeeperLlm } from './housekeeper-llm';
@@ -534,7 +535,7 @@ export async function openKodoSettings(
   selectSection?: string,
   localModelModal?: LocalModelModal,
 ): Promise<void> {
-  const [rules, stuckDetection, housekeeperLlm, defaultAgent, sessions, skills, agents] =
+  const [rules, stuckDetection, housekeeperLlm, defaultAgent, sessions, skills, agents, notes] =
     await Promise.all([
       fetchGlobalRules(),
       fetchStuckDetection(),
@@ -543,6 +544,7 @@ export async function openKodoSettings(
       fetchSessionsForPanel(),
       fetchSkillsForPanel(),
       fetchAgentsForPanel(),
+      fetchNotesSettings(),
     ]);
   // The one deliberate exception to "fetch before opening": the llama.cpp
   // version check is started here but never awaited — awaiting it delayed the
@@ -583,7 +585,7 @@ export async function openKodoSettings(
     state.extensionContext!.extensionUri,
     {
       rules, stuckDetection, housekeeperLlm, defaultAgent, sessions, sessionRules: null, skills,
-      agents, agentScan: null, agentInstall: null, agentCopyScan: null, agentCopy: null,
+      notes, agents, agentScan: null, agentInstall: null, agentCopyScan: null, agentCopy: null,
       agentReport: null, harborOptions: null,
       llamaCpp: llamaCppInfoForPanel(),
       dwarfStar: dwarfStarInfoForPanel(),
@@ -601,7 +603,7 @@ export async function openKodoSettings(
   // while the "Session Settings" modal state is stale just means its next
   // gear-icon click re-fetches, no need to blow away a matching one.
   panel.update({
-    rules, stuckDetection, housekeeperLlm, defaultAgent, sessions, skills, agents, uiSettings,
+    rules, stuckDetection, housekeeperLlm, defaultAgent, sessions, skills, agents, notes, uiSettings,
     llamaCpp: llamaCppInfoForPanel(),
     dwarfStar: dwarfStarInfoForPanel(),
     hfTokens: hfTokens.listTokens(), ...localInference, ...cloudAi,
@@ -912,6 +914,15 @@ async function onKodoSettingsMessage(msg: KodoSettingsMessage): Promise<void> {
       KodoSettingsPanel.instance?.update({ stuckDetection: parseStuckDetection(resp) });
     } catch {
       vscode.window.showErrorMessage('Kōdo: could not reach the server to update stuck-detection settings.');
+    }
+    return;
+  }
+  if (msg.type === 'set_notes_settings') {
+    try {
+      const resp = await sendControlAwait('notes_settings.set', { delivery: msg.delivery });
+      KodoSettingsPanel.instance?.update({ notes: parseNotesSettings(resp) });
+    } catch {
+      vscode.window.showErrorMessage('Kōdo: could not reach the server to update the notes setting.');
     }
     return;
   }

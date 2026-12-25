@@ -200,3 +200,15 @@ suite('DwarfStar status — extra builds', () => {
     assert.deepStrictEqual(parsed.extraBuilds.map((b) => b.branch), ['ergo']);
   });
 });
+
+suite('settings reducer — notes', () => {
+  test('agents look notes up on demand until the host says otherwise', () => {
+    assert.deepStrictEqual(initial.notes, { delivery: 'on_demand' });
+  });
+
+  test('a patch carrying the notes setting reaches the state, and one without it keeps it', () => {
+    const next = reducer(initial, { type: 'patch', data: { notes: { delivery: 'list_all' } } });
+    assert.deepStrictEqual(next.notes, { delivery: 'list_all' });
+    assert.deepStrictEqual(reducer(next, { type: 'patch', data: { rules: [] } }).notes, { delivery: 'list_all' });
+  });
+});

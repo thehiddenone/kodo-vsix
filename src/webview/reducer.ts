@@ -2,6 +2,7 @@ import type { State, Action, SessionEntry, ToolCallDetailRow, DiffLinkData, Chec
 import { DEFAULT_UI_SETTINGS } from './types';
 import { coerceParamChanges } from './paramChanges';
 import { mergeActivity } from '../benchmark-view';
+import { parseNoteRefs } from '../note-refs';
 
 /**
  * Put *entry* right before the feed's trailing user message, or at the end when
@@ -16,6 +17,22 @@ export function insertBeforeLastUserMessage(session: SessionEntry[], entry: Sess
     return [...session, entry];
   }
   return [...session.slice(0, -1), entry, last];
+}
+
+/** Merge `patch` into the most recent user message, for facts the server
+ *  reports about a prompt whose bubble is already on screen. Returns the same
+ *  array when there is no user message. */
+function updateLastUserMessage(
+  session: SessionEntry[],
+  patch: Partial<Pick<Extract<SessionEntry, { type: 'user_message' }>, 'attachments' | 'notes'>>,
+): SessionEntry[] {
+  for (let at = session.length - 1; at >= 0; at--) {
+    const target = session[at];
+    if (target.type === 'user_message') {
+      return [...session.slice(0, at), { ...target, ...patch }, ...session.slice(at + 1)];
+    }
+  }
+  return session;
 }
 
 /** Parse a history entry's ISO-8601 `ts` (kodo doc/WS_PROTOCOL.md §5.11) into
@@ -61,7 +78,7 @@ function wireEntryToSessionEntry(e: Record<string, unknown>, ctx: HistoryConvers
       const rec = a as Record<string, unknown>;
       return { name: String(rec.name ?? ''), path: String(rec.path ?? '') };
     });
-    return { type: 'user_message', content: String(e.content ?? ''), attachments, ts: parseTs(e.ts), exclude_from_context: false };
+    return { type: 'user_message', content: String(e.content ?? ''), attachments, notes: parseNoteRefs(e.notes), ts: parseTs(e.ts), exclude_from_context: false };
   }
   if (type === 'assistant_response') {
     return { type: 'assistant_response', content: String(e.content ?? ''), ts: parseTs(e.ts), exclude_from_context: false };
@@ -451,19 +468,10 @@ export function reducer(state: State, action: Action): State {
       // durable stored copies (and reflect any the server dropped). Walk from
       // the end so the freshest bubble — the one we optimistically rendered on
       // prompt_sent — is the one updated.
-      const idx = [...state.session].reverse().findIndex((e) => e.type === 'user_message');
-      if (idx === -1) {
-        return state;
-      }
-      const at = state.session.length - 1 - idx;
-      const target = state.session[at];
-      if (target.type !== 'user_message') {
-        return state;
-      }
-      const session = [...state.session];
-      session[at] = { ...target, attachments: action.attachments };
-      return { ...state, session };
+      return { ...state, session: updateLastUserMessage(state.session, { attachments: action.attachments }) };
     }
+    case 'sent_notes':
+      return { ...state, session: updateLastUserMessage(state.session, { notes: action.notes }) };
     case 'llm_turn_start':
       // A new turn begins; clear any leftover toolgen indicator (e.g. from a
       // cancelled prior turn that never produced a tool_call entry).
@@ -612,7 +620,7 @@ export function reducer(state: State, action: Action): State {
       // files rode along is preserved in the feed, then clear the staging area.
       return {
         ...state,
-        session: [...state.session, { type: 'user_message', content: action.text, attachments: state.attachedFiles.map((f) => ({ name: f.name, path: f.path })), ts: Date.now(), exclude_from_context: false }],
+        session: [...state.session, { type: 'user_message', content: action.text, attachments: state.attachedFiles.map((f) => ({ name: f.name, path: f.path })), notes: [], ts: Date.now(), exclude_from_context: false }],
         attachedFiles: [],
         streamingTokens: '',
         streaming: false,
@@ -628,7 +636,7 @@ export function reducer(state: State, action: Action): State {
       }
       return {
         ...state,
-        session: [{ type: 'user_message', content: action.text, attachments: [], ts: Date.now(), exclude_from_context: false }],
+        session: [{ type: 'user_message', content: action.text, attachments: [], notes: [], ts: Date.now(), exclude_from_context: false }],
       };
     case 'agent_started':
       return { ...state, agent: action.agent };

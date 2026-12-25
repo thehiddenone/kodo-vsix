@@ -10,6 +10,7 @@ export const initial: KodoSettingsState = {
     scope: 'top_level_and_subagents',
     auto_unstuck_interactive: false,
   },
+  notes: { delivery: 'on_demand' },
   housekeeperLlm: { selected: '', options: [] },
   defaultAgent: { selected: '', effective: '', agents: [] },
   llamaCpp: { installedVersion: null, latestVersion: null, latestChecking: false, busy: false },
@@ -79,6 +80,9 @@ export function reducer(state: KodoSettingsState, action: Action): KodoSettingsS
   }
   if (data.stuckDetection && typeof data.stuckDetection === 'object') {
     next.stuckDetection = data.stuckDetection;
+  }
+  if (data.notes && typeof data.notes === 'object') {
+    next.notes = data.notes;
   }
   if (data.defaultAgent && typeof data.defaultAgent === 'object') {
     next.defaultAgent = data.defaultAgent;

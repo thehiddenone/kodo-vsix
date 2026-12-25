@@ -18,6 +18,7 @@ import { InstallAgentsModal } from './InstallAgentsModal';
 import { InstallSkillsModal } from './InstallSkillsModal';
 import { LocalInferenceSection } from './LocalInferenceSection';
 import { Nav } from './Nav';
+import { NotesSection } from './NotesSection';
 import { initial, reducer } from './reducer';
 import { SessionSettingsModal } from './SessionSettingsModal';
 import { SessionsSection } from './SessionsSection';
@@ -190,6 +191,7 @@ export function App() {
         {selectedKey === 'skills' && (
           <SkillsSection skills={state.skills} onInstallClick={() => setInstallSkillsModalOpen(true)} />
         )}
+        {selectedKey === 'notes' && <NotesSection notes={state.notes} />}
         {selectedKey === 'global-rules' && <GlobalRulesSection rules={state.rules} />}
         {selectedKey === 'local-inference' && (
           <LocalInferenceSection

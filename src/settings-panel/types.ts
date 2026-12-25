@@ -358,6 +358,12 @@ export interface StuckDetectionSettings {
   auto_unstuck_interactive: boolean;
 }
 
+/** The `notes` settings block (kodo/doc/NOTES.md §6, §7): how agents get to
+ * their notes. Backs the Kōdo Settings panel's "Notes" section. */
+export interface NotesSettings {
+  delivery: 'on_demand' | 'match_prompt' | 'list_all';
+}
+
 /** One entry in the "housekeeper LLM" catalog (kodo.titling.
  * HOUSEKEEPER_LLM_OPTIONS, kodo/doc/SETTINGS.md §2.7) — the small local model
  * that writes session titles/greetings. `id` is a `HousekeeperLlmOption.
@@ -574,6 +580,7 @@ export interface UpdateProfilePayload {
 export interface KodoSettingsState {
   rules: GlobalRuleEntry[];
   stuckDetection: StuckDetectionSettings;
+  notes: NotesSettings;
   housekeeperLlm: HousekeeperLlmSettings;
   defaultAgent: DefaultAgentSettings;
   llamaCpp: LlamaCppInfo;
@@ -680,6 +687,7 @@ export type KodoSettingsMessage =
   | { type: 'ready' }
   | { type: 'delete_rules'; rules: GlobalRuleEntry[] }
   | ({ type: 'set_stuck_detection' } & StuckDetectionSettings)
+  | ({ type: 'set_notes_settings' } & NotesSettings)
   | { type: 'set_housekeeper_llm'; id: string }
   | { type: 'set_default_agent'; name: string }
   | { type: 'set_ui_settings'; patch: UiSettingsPatch }
